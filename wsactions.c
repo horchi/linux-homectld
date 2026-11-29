@@ -2448,8 +2448,14 @@ int HomeCtl::storeIoSetup(json_t* array, long client)
 
       tableValueFacts->clearChanged();
 
+      // a deactivated sensor which isn't connected / configured gets 'U' (see updateUnusedState)
+
       if (isElementSet(jObj, "state"))
-         tableValueFacts->setValue("STATE", state||record ? "A" : "D");
+      {
+         int known {sensors[type][addr].unused};
+         bool unused {known == na ? (bool)tableValueFacts->hasValue("STATE", "U") : known == 1};
+         tableValueFacts->setValue("STATE", state || record ? "A" : unused ? "U" : "D");
+      }
       if (isElementSet(jObj, "record"))
          tableValueFacts->setValue("RECORD", record ? "A" : "D");
       if (isElementSet(jObj, "usrtitle"))
@@ -3209,6 +3215,7 @@ int HomeCtl::valueFacts2Json(json_t* obj, bool filterActive)
       json_object_set_new(oData, "address", json_integer(address));
       json_object_set_new(oData, "type", json_string(type.c_str()));
       json_object_set_new(oData, "state", json_boolean(tableValueFacts->hasValue("STATE", "A")));
+      json_object_set_new(oData, "unused", json_boolean(tableValueFacts->hasValue("STATE", "U")));   // not connected / configured
       json_object_set_new(oData, "record", json_boolean(tableValueFacts->hasValue("RECORD", "A")));
       json_object_set_new(oData, "name", json_string(tableValueFacts->getStrValue("NAME")));
       json_object_set_new(oData, "title", json_string(tableValueFacts->getStrValue("TITLE")));

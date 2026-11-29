@@ -222,6 +222,21 @@ The `title` is the name of the control. The control calls the in/outputs of ever
 'Heizen / Heizkreis 02 / Service' -> `Heizkreis 02 Pumpe`, `Heizkreis 02 Mischer AUF`. The homectld takes the
 title with every message, an own name belongs in its user title.
 
+The lists of the control cover everything the firmware can handle (18 heating circuits, 8 boilers, 4 buffers, solar,
+cascade, ...), most of them aren't part of an installation. Every sensor message carries `"unused":true|false`,
+a sensor is unused if
+
+- it is part of the menu, but only in levels which can't be reached from the root (the control links only the
+  circuits, boilers, buffers, ... of the installation, e.g. there is no 'Heizkreis 03' if it isn't configured)
+- it isn't part of the menu at all and its predecessor in the value list is unused ('Raumtemperatur' of a circuit)
+- a switch `<name> ... vorhanden` of the reachable menu is `nein` and the title of the sensor contains `<name>`
+  ('Kondensatwärmetauscher vorhanden (P4 Pellet)' -> 'Abgastemperatur nach dem Kondensat- wärmetauscher')
+- a temperature reads 127 °C, the input without sensor (not for the flue gas)
+
+The menu is checked when the lists are read or loaded from the cache, the switches are read once afterwards, before
+the sweep over all sensors. The homectld sets the state of a deactivated unused sensor to `U` and marks it in the
+sensor setup (filter `[belegte]`), an active sensor stays as it is.
+
 Every sensor message also carries the default options of its dashboard widget as `parameter` (kind of widget, scale,
 peak, symbol of a switch), chosen by type, unit and title (the table `widgetRules` in `p4mqttd.c`), e.g.
 `"parameter":{"widgettype":6,"scalemin":0,"scalemax":100,"scalestep":20,"showpeak":true}`. The homectld takes them

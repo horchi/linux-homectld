@@ -5,8 +5,8 @@
  *
  */
 
-#define _VERSION     "0.1.90"
-#define VERSION_DATE "28.11.2026"
+#define _VERSION     "0.1.91"
+#define VERSION_DATE "29.11.2026"
 
 #ifdef GIT_REV
 #  define VERSION _VERSION "-GIT" GIT_REV
@@ -16,6 +16,9 @@
 
 /*
  * ------------------------------------
+
+2026-11-29: version 0.1.91
+    - added: p4mqttd: detection of not connected / configured sensors, state 'U' in the IO setup
 
 2026-11-28: version 0.1.90
     - change: widget defaults: symbols of the blinds (FHB, HMB) and the rain alarm (FHS)

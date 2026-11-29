@@ -87,6 +87,19 @@
 //    {"type":"P4UD","address":1,"title":"Heizungsstatus","unit":"zst","kind":"text","value":3,"text":"Heizen"}
 //    {"type":"P4VA","address":1,"title":"Abgas","unit":"°C","valid":false}              (not readable)
 //
+// Not connected / not configured sensors (0.13.0): the lists of the control cover everything the firmware can
+// handle (18 heating circuits, 8 boilers, ...), every sensor message carries "unused":true|false. A sensor is
+// unused if
+//    - it is part of the menu, but only in levels which can't be reached from the root (the control links
+//      only the circuits, boilers, buffers, ... of the installation into its menu, e.g. 'Heizkreis 03' is missing)
+//    - it isn't part of the menu, but its predecessor in the value list is unused (e.g. 'Raumtemperatur' after
+//      'Vorlauf-Solltemperatur' of the same circuit)
+//    - a boolean parameter '<name> ... vorhanden' of the reachable menu is 'nein' and the title of the sensor
+//      contains <name> (e.g. 'Kondensatwärmetauscher vorhanden' -> 'Abgastemperatur nach dem Kondensat- wärmetauscher')
+//    - a temperature reads 127 °C (the input without sensor), not for the flue gas
+// The menu is checked when the lists are read or loaded, the parameters once afterwards, before the sweep
+// over all sensors. The homectld shows them in the sensor setup (state 'U' of the value fact).
+//
 // The sensors (value specs and the in/outputs of the service menu) are read once from the
 // control and kept in a cache file (sensors.json in the cache directory), until the firmware
 // changes or SIGUSR1 is received. Their values are published every poll interval.
@@ -109,7 +122,7 @@
 
 #include "p4io.h"
 
-#define P4MQTTD_VERSION "0.12.0"
+#define P4MQTTD_VERSION "0.13.0"
 
 #define semaphoreKey 0x3da00001
 
@@ -154,6 +167,7 @@ class P4Mqttd
          std::string unit;
          int factor {1};                        // P4VA
          int dataType {0};                      // P4VA: 1 -> unsigned, else signed
+         std::string unused;                    // why it isn't connected / configured, empty -> used (or unknown)
       };
 
       struct MenuEntry
@@ -207,6 +221,9 @@ class P4Mqttd
       int discoverValues();
       int discoverIo();
       void nameIo();
+      std::set<uint> reachableLevels();
+      void checkUsageMenu();
+      int checkUsageParameters();
       int loadCache();
       int saveCache();
       int pollOne(size_t index);
@@ -302,6 +319,7 @@ class P4Mqttd
       std::map<int,Fs::TimeRanges> times;       // the time programs by address (0 - 0xdf)
       bool timesLoaded {false};
       bool sensorsReady {false};
+      bool usageDue {false};                    // check the parameters '... vorhanden' (checkUsageParameters)
       std::string busyWith;                     // why commands can't be executed now (a long walk through a list of the
                                                 //  control, the line is held by another process), see serveBusy
       std::string commReason;                   // why there is no communication with the control (status 'reason')
@@ -626,8 +644,18 @@ int P4Mqttd::loop()
          rediscover = false;
          discoverRetryAt = 0;
          sensorsReady = true;
+         usageDue = true;
          announceSweep = true;
          nextSweepAt = 0;
+         continue;
+      }
+
+      // the parameters '... vorhanden' before the sweep over all sensors (it publishes the result)
+
+      if (sensorsReady && usageDue && !sweeping)
+      {
+         usageDue = false;
+         checkUsageParameters();
          continue;
       }
 
@@ -1015,6 +1043,7 @@ int P4Mqttd::discover(int parts)
    tell(eloAlways, "Read %zu sensor definitions and %zu menu items in %.1f s", sensors.size(), menu.size(), (cTimeMs::Now() - start) / 1000.0);
 
    nameIo();
+   checkUsageMenu();
    cacheFirmware = currentState.version;
    saveCache();
 
@@ -1336,6 +1365,7 @@ int P4Mqttd::loadCache()
    json_decref(jRoot);
    cacheFirmware = firmware;
    nameIo();                                    // also for a cache of an older version
+   checkUsageMenu();
 
    tell(eloAlways, "Loaded %zu sensors and %zu menu items from '%s' (firmware %s)", sensors.size(), menu.size(),
         sensorsFile.c_str(), firmware.c_str());
@@ -1574,6 +1604,7 @@ int P4Mqttd::cmdInit(json_t* jReply, int parts)
    }
 
    sensorsReady = true;
+   usageDue = true;
    announceSweep = true;
    nextSweepAt = 0;
    sweeping = false;
@@ -1839,6 +1870,189 @@ void P4Mqttd::nameIo()
 
    if (count)
       tell(eloAlways, "Named %d in/outputs by their place in the menu", count);
+}
+
+//***************************************************************************
+// Usage of the sensors (connected / configured)
+//   see the head of this file, the result is the 'unused' of the sensors
+//***************************************************************************
+
+std::set<uint> P4Mqttd::reachableLevels()
+{
+   std::map<uint,std::vector<uint>> childsOf;     // level -> the levels its items open
+   std::vector<uint> todo;
+   std::set<uint> reachable;
+
+   for (const auto& m : menu)
+   {
+      if (m.child)
+         childsOf[m.parent].push_back(m.child);
+
+      if (m.type == Fs::mstMenuRoot)
+         todo.push_back(m.parent);
+   }
+
+   while (!todo.empty())
+   {
+      uint level {todo.back()};
+      todo.pop_back();
+
+      if (!reachable.insert(level).second)
+         continue;
+
+      for (uint child : childsOf[level])
+         if (!reachable.count(child))
+            todo.push_back(child);
+   }
+
+   return reachable;
+}
+
+static bool isMenuTypeOf(const std::string& type, int menuType)
+{
+   if (type == "P4VA")
+      return menuType == Fs::mstMesswert || menuType == Fs::mstMesswert1;
+   if (type == "P4DO")
+      return menuType == Fs::mstDigOut;
+   if (type == "P4DI")
+      return menuType == Fs::mstDigIn;
+   if (type == "P4AO")
+      return menuType == Fs::mstAnlOut;
+
+   return false;
+}
+
+void P4Mqttd::checkUsageMenu()
+{
+   std::set<uint> reachable {reachableLevels()};
+   int count {0};
+
+   for (auto& s : sensors)
+      s.unused.clear();
+
+   if (reachable.size() <= 1)
+   {
+      tell(eloAlways, "Info: The menu has no root, can't check which sensors are connected");
+      return;
+   }
+
+   const Sensor* prev {};
+
+   for (auto& s : sensors)
+   {
+      bool inMenu {false};
+      bool reached {false};
+
+      for (const auto& m : menu)
+      {
+         if (m.address != s.address || !isMenuTypeOf(s.type, m.type))
+            continue;
+
+         inMenu = true;
+
+         if (reachable.count(m.parent))
+         {
+            reached = true;
+            break;
+         }
+      }
+
+      if (inMenu && !reached)
+         s.unused = "not linked into the menu of the installation";
+      else if (!inMenu && prev && s.type == "P4VA" && prev->type == "P4VA" && !prev->unused.empty())
+         s.unused = "not in the menu, its predecessor '" + prev->title + "' is unused";
+
+      if (!s.unused.empty())
+         count++;
+
+      prev = &s;
+   }
+
+   tell(eloAlways, "Info: %d of %zu sensors are not linked into the menu of the installation (not connected / configured)",
+        count, sensors.size());
+}
+
+int P4Mqttd::checkUsageParameters()
+{
+   std::set<uint> reachable {reachableLevels()};
+   std::set<uint> checked;
+   int count {0};
+
+   if (reachable.size() <= 1)
+      return done;
+
+   for (const auto& m : menu)
+   {
+      if (m.type != Fs::mstParDig || !m.address || !reachable.count(m.parent) || checked.count(m.address))
+         continue;
+
+      std::string title {trimMenuTitle(m.title)};
+
+      if (!strcasestr(title.c_str(), " vorhanden"))
+         continue;
+
+      checked.insert(m.address);
+
+      // the name is the first word: 'Ist der Rücklauffühler vorhanden' -> 'Rücklauffühler',
+      //  'Absperrschieber am Pelletszyklon vorhanden' -> 'Absperrschieber'
+
+      std::string name {title};
+
+      for (const char* prefix : { "Ist der ", "Ist die ", "Ist das " })
+      {
+         if (strncasecmp(name.c_str(), prefix, strlen(prefix)) == 0)
+         {
+            name = name.substr(strlen(prefix));
+            break;
+         }
+      }
+
+      name = name.substr(0, name.find_first_of(" ("));
+
+      if (name.length() < 6)
+         continue;                                 // too short to find it in the titles
+
+      Fs::ConfigParameter p(m.address);
+
+      lockBus();
+      int status {request->getParameter(&p)};
+      unlockBus();
+      usleep(busGapMs * 1000);
+
+      if (status != success)
+      {
+         tell(eloAlways, "Warning: Reading the parameter 0x%04x '%s' failed (%d), its sensors stay as they are",
+              m.address, title.c_str(), status);
+         continue;
+      }
+
+      std::string value {p.toNice(Fs::mstParDig).string()};
+      tell(eloDetail, "Parameter 0x%04x '%s' is '%s'", m.address, title.c_str(), value.c_str());
+
+      if (value != "nein")
+         continue;
+
+      // 'Kondensat- wärmetauscher' -> 'Kondensatwärmetauscher'
+
+      for (auto& s : sensors)
+      {
+         std::string t;
+
+         for (char c : s.title)
+            if (c != ' ' && c != '-')
+               t += c;
+
+         if (s.unused.empty() && strcasestr(t.c_str(), name.c_str()))
+         {
+            s.unused = "'" + title + "' is 'nein'";
+            count++;
+         }
+      }
+   }
+
+   tell(eloAlways, "Info: Checked %zu parameters '... vorhanden', %d more sensors unused", checked.size(), count);
+
+   return done;
 }
 
 int P4Mqttd::cmdMenu(json_t* jCmd, json_t* jReply)
@@ -2640,6 +2854,7 @@ int P4Mqttd::pollOne(size_t index)
    int status {fail};
    json_t* jObj {json_object()};
    char cmode[2] {};
+   std::string unused {s.unused};
 
    json_object_set_new(jObj, "type", json_string(s.type.c_str()));
    json_object_set_new(jObj, "address", json_integer(s.address));
@@ -2661,7 +2876,13 @@ int P4Mqttd::pollOne(size_t index)
       if (status == success)
       {
          int raw {s.dataType == 1 ? (int)(word)v.value : (int)(sword)v.value};
-         json_object_set_new(jObj, "value", json_real(raw / (double)s.factor));
+         double value {raw / (double)s.factor};
+         json_object_set_new(jObj, "value", json_real(value));
+
+         // an input without sensor reads 127 °C (the flue gas may be that hot)
+
+         if (unused.empty() && s.unit == "°C" && value == 127.0 && !strcasestr(s.title.c_str(), "Abgas"))
+            unused = "input without sensor (127 °C)";
       }
    }
    else
@@ -2710,6 +2931,11 @@ int P4Mqttd::pollOne(size_t index)
 
    busOk();
    lastOk = time(0);
+
+   json_object_set_new(jObj, "unused", json_boolean(!unused.empty()));
+
+   if (announceSweep && !unused.empty())
+      tell(eloDetail, "Unused %s 0x%04x '%s': %s", s.type.c_str(), s.address, s.title.c_str(), unused.c_str());
 
    return publish(dataTopic.c_str(), jObj, false);
 }

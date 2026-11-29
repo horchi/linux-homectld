@@ -144,7 +144,7 @@ function initSensorSetup()
               .append($('<button></button>')
                       .attr('id', 'filterSensorSetup')
                       .addClass('rounded-border tool-button')
-                      .html(filterActive ? '[aktive]' : '[alle]')
+                      .html(ioFilterLabels[filterMode])
                       .click(function() { filterSensorSetup(); })))
       .append($('<div></div>')
               .addClass('button-group-spacing'))
@@ -201,7 +201,12 @@ function ioSectionId(valueType)
    return 'io' + valueType.title.replace(/[^\p{L}\p{N}_-]/gu, '');
 }
 
-var filterActive = localStorage.getItem(storagePrefix + 'ioFilterActive') == '1';    // the filter of the sensor setup, kept in the browser
+// the filter of the sensor setup, kept in the browser: all, without the unused ones (not connected / configured,
+//   reported by a service like p4mqttd), only the active ones
+
+const ioFilterModes = [ 'all', 'used', 'active' ];
+const ioFilterLabels = { 'all': '[alle]', 'used': '[belegte]', 'active': '[aktive]' };
+var filterMode = { '1': 'active', '2': 'used' }[localStorage.getItem(storagePrefix + 'ioFilterActive')] || 'all';
 
 // the icon of a sensor type, the symbol of the value type is 'mdi:mdi-<name>'
 
@@ -214,9 +219,9 @@ function ioTypeIcon(valueType)
 function filterSensorSetup()
 {
    function doProceed() {
-      filterActive = !filterActive;
-      localStorage.setItem(storagePrefix + 'ioFilterActive', filterActive ? '1' : '0');
-      $("#filterSensorSetup").html(filterActive ? "[aktive]" : "[alle]");
+      filterMode = ioFilterModes[(ioFilterModes.indexOf(filterMode) + 1) % ioFilterModes.length];
+      localStorage.setItem(storagePrefix + 'ioFilterActive', { 'all': '0', 'active': '1', 'used': '2' }[filterMode]);
+      $("#filterSensorSetup").html(ioFilterLabels[filterMode]);
       showTable(activeSection);
    }
 
@@ -338,7 +343,7 @@ function showTable(section)
       let item = valueFacts[key];
       let usrtitle = item.usrtitle != null ? item.usrtitle : "";
 
-      if (!item.state && filterActive)
+      if ((filterMode == 'active' && !item.state) || (filterMode == 'used' && item.unused && !item.state))
          continue;
 
       if (filterSensorExpression && !filterSensorExpression.test(item.title) && !filterSensorExpression.test(usrtitle))
@@ -364,6 +369,7 @@ function showTable(section)
 
       let tr = $('<tr>')
           .toggleClass('ioInactive', !item.state)
+          .toggleClass('ioUnused', !!item.unused && !item.state)
           .append($('<td>')
                   .addClass('ioCellName')
                   .attr('id', 'row_' + id)
@@ -371,7 +377,10 @@ function showTable(section)
                   .data('type', item.type)
                   .append($('<div>')
                           .addClass('ioName')
-                          .text(titleParts[0]))
+                          .text(titleParts[0])
+                          .append(item.unused ? $('<span>').addClass('ioUnusedTag')
+                                  .attr('title', 'Laut Steuerung nicht angeschlossen bzw. nicht konfiguriert')
+                                  .text('nicht belegt') : []))
                   .append($('<div>')
                           .addClass('ioSub')
                           .text(titleParts.length > 1 ? titleParts[1] : '')))
@@ -472,7 +481,7 @@ function showTable(section)
 
    if (!rows)
       $('#' + section).append($('<tr>').append($('<td>').attr('colspan', headRow.children().length).addClass('ioEmpty')
-                                               .text(filterActive || filterSensorExpression ? 'Keine Sensoren für den Filter' : 'Keine Sensoren')));
+                                               .text(filterMode != 'all' || filterSensorExpression ? 'Keine Sensoren für den Filter' : 'Keine Sensoren')));
 }
 
 var calSensorType = '';

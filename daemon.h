@@ -120,6 +120,7 @@ class HomeCtl : public cWebInterface, public Service
 
       int addValueFact(int addr, const char* type, int factor, const char* name, const char* unit = "",
                        const char* title = nullptr, int rights = urNone, const char* choices = nullptr, SensorOptions options = soNone, const char* parameter = nullptr);
+      int updateUnusedState(const char* type, uint address, bool unused);
 
    protected:
 
@@ -155,6 +156,8 @@ class HomeCtl : public cWebInterface, public Service
       {
          bool record {false};
          bool active {false};
+         int unused {na};                  // not connected / configured, reported by the service (state 'U' of the value fact),
+                                           //   na -> not reported yet
 
          std::string kind {"value"};       //    { value | status | text | trigger }
                                            // ->   value   state    text   state

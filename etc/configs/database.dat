@@ -12,7 +12,7 @@ Table valuefacts
    UPDSP        ""                               updsp                Int         10 Meta,
 
    GROUPID      ""                               groupid              Int         10 Data,
-   STATE        ""                               state                Ascii        1 Data,
+   STATE        "A active, D off, U unused"      state                Ascii        1 Data,
    RECORD       ""                               record               Ascii        1 Data,
    UNIT         ""                               unit                 Ascii        5 Data,
    OPTIONS      ""                               options              Int         10 Data,

@@ -5657,6 +5657,51 @@ int HomeCtl::dispatchEspLog(const char* topic, const char* message)
 }
 
 //***************************************************************************
+// Update Unused State
+//   a service reports a sensor as not connected / not configured ("unused" of the sensor
+//   message, p4mqttd), the value fact gets the state 'U' - only instead of 'D', the
+//   choice of the user ('A') is never changed
+//***************************************************************************
+
+int HomeCtl::updateUnusedState(const char* type, uint address, bool unused)
+{
+   SensorData& sensor {sensors[type][address]};
+
+   if (sensor.unused == (int)unused)
+      return done;
+
+   sensor.unused = unused;                     // also of an active one, for its deactivation (storeIoSetup)
+
+   if (sensor.active)
+      return done;
+
+   tableValueFacts->clear();
+   tableValueFacts->setValue("TYPE", type);
+   tableValueFacts->setValue("ADDRESS", (long)address);
+
+   if (!tableValueFacts->find())
+   {
+      tableValueFacts->reset();
+      return fail;
+   }
+
+   if (tableValueFacts->hasValue("STATE", unused ? "D" : "U"))
+   {
+      tell(eloDetail, "Info: Sensor %s:0x%02x '%s' is %s", type, address, tableValueFacts->getStrValue("TITLE"),
+           unused ? "not connected / configured (unused)" : "used again");
+      tableValueFacts->setValue("STATE", unused ? "U" : "D");
+      tableValueFacts->store();
+
+      if (initialized)
+         valueFactsChanged = true;              // update web clients (done collected in meanwhile())
+   }
+
+   tableValueFacts->reset();
+
+   return done;
+}
+
+//***************************************************************************
 // Dispatch Other
 //
 // Data/State:
@@ -5960,6 +6005,11 @@ int HomeCtl::dispatchOther(const char* topic, const char* message)
       newTime += 2;         // workaround due to async result of SC (if last is identical it's never stored)
       sensors[type][address].working = false;  // reset 'working' state (needed for SC sensors)
    }
+
+   // the service knows if the sensor is connected / configured (p4mqttd), state 'U' of the value fact
+
+   if (json_t* jUnused {json_object_get(jData, "unused")}; json_is_boolean(jUnused))
+      updateUnusedState(type.c_str(), address, json_is_true(jUnused));
 
    // ignore data for not active sensors
 

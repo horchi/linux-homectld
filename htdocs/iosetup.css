@@ -105,6 +105,25 @@ table.tableMultiCol.ioTable tbody tr.ioInactive td:has(input[type="checkbox"]) {
    opacity: 1;                     /* the switches stay readable */
 }
 
+table.tableMultiCol.ioTable tbody tr.ioUnused td:not(.iconButtons) {
+   opacity: 0.35;                  /* not connected / configured (reported by the service, e.g. p4mqttd) */
+}
+
+table.tableMultiCol.ioTable tbody tr.ioUnused td:has(input[type="checkbox"]) {
+   opacity: 1;
+}
+
+.ioTable .ioUnusedTag {
+   margin-left: 6px;
+   padding: 0 5px;
+   border: 1px solid var(--neutral4);
+   border-radius: 3px;
+   font-size: 10px;
+   font-weight: normal;
+   color: var(--neutral4);
+   white-space: nowrap;
+}
+
 .ioTable .ioName {
    font-weight: bold;
 }

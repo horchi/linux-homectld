@@ -1864,7 +1864,7 @@ int HomeCtl::storeSensorSetup(json_t* obj, long client)
    if (action == "delete")
    {
       long address {getLongFromJson(obj, "address", na)};
-      status = deleteValueFact(type.c_str(), address);
+      status = deleteValueFact(type.c_str(), address, getBoolFromJson(obj, "withData", false));
    }
    else if (type == "AI" || type.starts_with("ADS"))
       status = storeAiSettings(obj, client);
@@ -1905,14 +1905,35 @@ int HomeCtl::storeSensorSetup(json_t* obj, long client)
 // Delete ValueFact
 //***************************************************************************
 
-int HomeCtl::deleteValueFact(const char* type, long address)
+//***************************************************************************
+// Delete Value Fact
+//   withData: also its samples, peaks, the last state, the alerts and the element of the schema
+//***************************************************************************
+
+int HomeCtl::deleteValueFact(const char* type, long address, bool withData)
 {
-   tell(eloAlways, "DELETE: type = '%s' and address = %ld", type, address);
+   for (const char* p = type; *p; p++)
+   {
+      if (!isalnum((unsigned char)*p))
+      {
+         tell(eloAlways, "Error: Invalid sensor type '%s', not deleted", type);
+         return fail;
+      }
+   }
+
+   tell(eloAlways, "DELETE: type = '%s' and address = %ld%s", type, address, withData ? " with its data" : "");
 
    if (strcmp(type, "SCN") == 0)
       sceneStop(address, "gelöscht");
 
    tableValueFacts->deleteWhere("type = '%s' and address = %ld", type, address);
+
+   if (withData)
+   {
+      for (cDbTable* table : { tableSamples, tablePeaks, tableIoStates, tableSensorAlert, tableSchemaConf })
+         table->deleteWhere("type = '%s' and address = %ld", type, address);
+   }
+
    return success;
 }
 

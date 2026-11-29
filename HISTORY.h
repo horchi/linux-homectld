@@ -5,7 +5,7 @@
  *
  */
 
-#define _VERSION     "0.1.92"
+#define _VERSION     "0.1.93"
 #define VERSION_DATE "29.11.2026"
 
 #ifdef GIT_REV
@@ -16,6 +16,13 @@
 
 /*
  * ------------------------------------
+
+2026-11-29: version 0.1.93
+    - change: IO setup: filter 'inaktive'
+    - change: IO setup: scroll position kept after deleting a sensor
+    - change: IO setup: deleting a sensor optionally with its data (samples, peaks, alerts, schema)
+    - change: IO setup: filter expression also matches the sensor type / id
+    - change: p4d-migrate.sh: script sensors (SC) not taken over
 
 2026-11-29: version 0.1.92
     - change: p4mqttd: unused pumps of the hydraulic modules detected

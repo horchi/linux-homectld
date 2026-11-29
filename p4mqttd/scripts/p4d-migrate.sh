@@ -3,13 +3,16 @@
 # p4d-migrate.sh - takes over the history of the stand alone p4d (database 'p4') into the homectld
 #
 #   The sensors of the S 3200 have the prefix P4 in the homectld: VA -> P4VA, DO -> P4DO, DI -> P4DI,
-#   AO -> P4AO, UD -> P4UD, SD -> P4SD, W1 -> P4W1, SC, CV, PA (the sensors have to exist as valuefacts there, see below).
+#   AO -> P4AO, UD -> P4UD, SD -> P4SD, W1 -> P4W1, CV, PA (the sensors have to exist as valuefacts there, see below).
+#   The script sensors (SC) of the p4d aren't taken over (examples and system commands of the p4d host),
+#   the 1-wire sensors (W1) only if the p4d has samples of them (it registered every id seen on the bus,
+#   also misreadings), the weather (WEA) not at all.
 #
 #   What is taken over:
 #     facts       the own titles of the sensors (usrtitle), only where the homectld has none; a sensor with an own title
 #                 which is missing in the homectld is created (the others are created by p4mqttd / homectld on start);
 #                 the settings 'aktiv' (state) and 'Aufzeichnung' (record) - a sensor active / recorded in the p4d
-#                 gets this in the homectld, too (only switched on, nothing is switched off), also for WEA
+#                 gets this in the homectld, too (only switched on, nothing is switched off)
 #     samples     the measured values and states (WEA is not stored by the p4d)
 #     peaks       min / max of the sensors (merged with the ones of the homectld)
 #     errors      table errors -> p4errors (as history, they are not mailed)
@@ -34,7 +37,7 @@
 #                  sensor is shown, e.g. one you deleted in the homectld; its samples are taken over anyway)
 #   --from-db      database of the p4d (default p4)
 #   --to-db        database of the homectld (default homectl)
-#   --types        types of the p4d for the samples and peaks, default "VA DI DO AO UD SD W1 SC CV PA"
+#   --types        types of the p4d for the samples and peaks, default "VA DI DO AO UD SD W1 CV PA"
 #   --mysql-opts   options for the mysql client (user, password, host), default none (socket, root)
 #
 # Both databases have to be on the same database server. Take a backup of the target database before
@@ -44,7 +47,7 @@
 
 # the types of the p4d which are taken over (the homectld types have the prefix P4)
 
-TYPES="VA DI DO AO UD SD W1 SC CV PA"
+TYPES="VA DI DO AO UD SD W1 CV PA"
 
 FROMDB=p4
 TODB=homectl
@@ -124,6 +127,14 @@ say "from '${FROMDB}' to '${TODB}'$( [ "$RUN" = yes ] && echo ', WRITING' || ech
 SINCE_COND=""
 [ -n "$SINCE" ] && SINCE_COND=" and time >= '${SINCE}'"
 
+# a W1 sensor only with samples in the p4d - the condition for the rows of the alias $1 (valuefacts,
+#   peaks, sensoralert, schemaconf of the p4d)
+
+w1()
+{
+   echo "($1.type <> 'W1' or exists (select 1 from ${FROMDB}.samples w where w.address = $1.address and w.type = 'W1'))"
+}
+
 # --------------------------------------------------------
 # facts - the own titles (usrtitle), an existing one in the homectld stays;
 #   a missing sensor is created (factor 1, p4mqttd delivers the scaled values), name, title, unit, ... are
@@ -132,7 +143,7 @@ SINCE_COND=""
 if has facts; then
    say "facts ..."
    list=$(printf "'%s'," $TYPES); list=${list%,}
-   src="from ${FROMDB}.valuefacts s where s.type in (${list}) and ifnull(s.usrtitle, '') <> ''"
+   src="from ${FROMDB}.valuefacts s where s.type in (${list}) and $(w1 s) and ifnull(s.usrtitle, '') <> ''"
 
    n_fill=$(sql "select count(*) ${src} and exists (select 1 from ${TODB}.valuefacts t
                     where t.address = s.address and t.type = binary concat('P4', s.type) and ifnull(t.usrtitle, '') = '')")
@@ -142,14 +153,14 @@ if has facts; then
    sql "select concat('  P4', s.type, ':0x', lower(hex(s.address)), '  \'', s.usrtitle, '\'',
                       if(t.address is null, '  (new sensor)', ''))
           from ${FROMDB}.valuefacts s left join ${TODB}.valuefacts t on t.address = s.address and t.type = binary concat('P4', s.type)
-         where s.type in (${list}) and ifnull(s.usrtitle, '') <> '' and ifnull(t.usrtitle, '') = ''
+         where s.type in (${list}) and $(w1 s) and ifnull(s.usrtitle, '') <> '' and ifnull(t.usrtitle, '') = ''
           order by s.type, s.address" | while IFS= read -r line; do say "$line"; done
 
    if [ "$RUN" = yes ]; then
       sqlw "update ${TODB}.valuefacts t join ${FROMDB}.valuefacts s
                on t.address = s.address and t.type = binary concat('P4', s.type)
                set t.usrtitle = s.usrtitle
-             where s.type in (${list}) and ifnull(s.usrtitle, '') <> '' and ifnull(t.usrtitle, '') = ''"
+             where s.type in (${list}) and $(w1 s) and ifnull(s.usrtitle, '') <> '' and ifnull(t.usrtitle, '') = ''"
       sqlw "insert ignore into ${TODB}.valuefacts (address, type, inssp, updsp, state, record, unit, options, factor, name, title, usrtitle, rights)
            select s.address, concat('P4', s.type), s.inssp, s.updsp, s.state, s.record, s.unit, 0, 1, s.name, s.title, s.usrtitle, 0
              ${src}"
@@ -164,9 +175,9 @@ fi
 #   what was switched on in the homectld in the meantime stays
 
 if has facts; then
-   list=$(printf "'%s'," $TYPES WEA); list=${list%,}
+   list=$(printf "'%s'," $TYPES); list=${list%,}
    join="from ${TODB}.valuefacts t join ${FROMDB}.valuefacts s on t.address = s.address and t.type = binary concat('P4', s.type)
-          where s.type in (${list})"
+          where s.type in (${list}) and $(w1 s)"
    on_state="s.state = 'A' and ifnull(t.state, 'D') <> 'A'"
    on_record="s.record = 'A' and ifnull(t.record, 'D') <> 'A'"
 
@@ -183,7 +194,7 @@ if has facts; then
                on t.address = s.address and t.type = binary concat('P4', s.type)
                set t.state  = if(s.state = 'A', 'A', t.state),
                    t.record = if(s.record = 'A', 'A', t.record)
-             where s.type in (${list}) and ((${on_state}) or (${on_record}))"
+             where s.type in (${list}) and $(w1 s) and ((${on_state}) or (${on_record}))"
       say "facts: ${n_state} sensors activated, ${n_record} recordings switched on"
    else
       say "facts: ${n_state} sensors would be activated, ${n_record} recordings switched on"
@@ -255,12 +266,12 @@ fi
 if has peaks; then
    say "peaks ..."
    list=$(printf "'%s'," $TYPES); list=${list%,}
-   n=$(sql "select count(*) from ${FROMDB}.peaks where type in (${list})")
+   n=$(sql "select count(*) from ${FROMDB}.peaks s where s.type in (${list}) and $(w1 s)")
 
    if [ "$RUN" = yes ]; then
       sqlw "insert into ${TODB}.peaks (address, type, inssp, updsp, timemin, timemax, minv, maxv)
            select s.address, concat('P4', s.type), s.inssp, s.updsp, s.timemin, s.timemax, s.minv, s.maxv
-             from ${FROMDB}.peaks s where s.type in (${list})
+             from ${FROMDB}.peaks s where s.type in (${list}) and $(w1 s)
            on duplicate key update
               ${TODB}.peaks.timemin = if(values(minv) < ${TODB}.peaks.minv, values(timemin), ${TODB}.peaks.timemin),
               ${TODB}.peaks.minv    = least(${TODB}.peaks.minv, values(minv)),
@@ -316,7 +327,7 @@ fi
 if has alerts; then
    say "alerts ..."
    list=$(printf "'%s'," $TYPES); list=${list%,}
-   cond="from ${FROMDB}.sensoralert a where a.type in (${list}) and ifnull(a.subid, 0) = 0 and not exists
+   cond="from ${FROMDB}.sensoralert a where a.type in (${list}) and $(w1 a) and ifnull(a.subid, 0) = 0 and not exists
             (select 1 from ${TODB}.sensoralert x where x.type = binary concat('P4', a.type) and x.address = a.address
                 and x.min = a.min and x.max = a.max and ifnull(x.msubject, '') = binary ifnull(a.msubject, ''))"
    n=$(sql "select count(*) ${cond}")
@@ -344,12 +355,12 @@ if has schema; then
    list=$(printf "'%s'," $TYPES UC CN); list=${list%,}
 
    # the type in the functions: getItem("VA:0x1f") -> getItem("P4VA:0x1f")
-   REWRITE="regexp_replace(s.function, '([\\\\x22\\\\x27])(VA|DI|DO|AO|UD|SD|W1|SC|CV|PA):0x', '\\\\1P4\\\\2:0x')"
+   REWRITE="regexp_replace(s.function, '([\\\\x22\\\\x27])(VA|DI|DO|AO|UD|SD|W1|CV|PA):0x', '\\\\1P4\\\\2:0x')"
 
    n_fill=$(sql "select count(*) from ${FROMDB}.schemaconf s join ${TODB}.schemaconf t
                   on t.address = s.address and t.type = binary concat('P4', s.type)
-                 where s.type in (${list}) and s.properties is not null and ifnull(t.properties, '') = ''")
-   n_new=$(sql "select count(*) from ${FROMDB}.schemaconf s where s.type in (${list}) and not exists
+                 where s.type in (${list}) and $(w1 s) and s.properties is not null and ifnull(t.properties, '') = ''")
+   n_new=$(sql "select count(*) from ${FROMDB}.schemaconf s where s.type in (${list}) and $(w1 s) and not exists
                   (select 1 from ${TODB}.schemaconf x where x.address = s.address and x.type = binary concat('P4', s.type))")
 
    if [ "$RUN" = yes ]; then
@@ -357,14 +368,14 @@ if has schema; then
                on t.address = s.address and t.type = binary concat('P4', s.type)
                set t.state = s.state, t.kind = s.kind, t.width = s.width, t.height = s.height, t.showunit = s.showunit,
                    t.showtitle = s.showtitle, t.usrtext = s.usrtext, t.function = ${REWRITE}, t.properties = s.properties
-             where s.type in (${list}) and s.properties is not null and ifnull(t.properties, '') = ''"
+             where s.type in (${list}) and $(w1 s) and s.properties is not null and ifnull(t.properties, '') = ''"
       sqlw "insert ignore into ${TODB}.schemaconf (address, type, inssp, updsp, state, kind, width, height, showunit, showtitle, usrtext, function, properties)
            select s.address, concat('P4', s.type), s.inssp, s.updsp, s.state, s.kind, s.width, s.height, s.showunit, s.showtitle, s.usrtext, ${REWRITE}, s.properties
-             from ${FROMDB}.schemaconf s where s.type in (${list})"
+             from ${FROMDB}.schemaconf s where s.type in (${list}) and $(w1 s)"
       # elements taken over earlier have the old types in their functions
       sqlw "update ${TODB}.schemaconf t
                set t.function = ${REWRITE//s.function/t.function}
-             where t.type like 'P4%' and t.function rlike '[\\\\x22\\\\x27](VA|DI|DO|AO|UD|SD|W1|SC|CV|PA):0x'"
+             where t.type like 'P4%' and t.function rlike '[\\\\x22\\\\x27](VA|DI|DO|AO|UD|SD|W1|CV|PA):0x'"
       say "schema: ${n_fill} elements filled (position, ...), ${n_new} new"
    else
       say "schema: ${n_fill} elements would be filled (position, ...), ${n_new} new"

@@ -618,7 +618,7 @@ class HomeCtl : public cWebInterface, public Service
       int performImageConfig(json_t* obj, long client);
       int performSchema(json_t* oObject, long client);
       int storeSchema(json_t* oObject, long client);
-      int deleteValueFact(const char* type, long address);
+      int deleteValueFact(const char* type, long address, bool withData = false);
       int storeSensorSetup(json_t* oObject, long client);
       int checkLuaScript(json_t* obj, long client);
       int gpsLive(json_t* obj, long client);

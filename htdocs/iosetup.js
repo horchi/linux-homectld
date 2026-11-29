@@ -129,7 +129,7 @@ function initSensorSetup()
               .html('Filter'))
       .append($('<input></input>')
               .attr('id', 'incSearchName')
-              .attr('placeholder', 'expression...')
+              .attr('placeholder', 'expression... (Titel, Typ, ID)')
               .attr('type', 'search')
               .addClass('input rounded-border clearableOD')
               .css('width', '-webkit-fill-available')
@@ -141,11 +141,15 @@ function initSensorSetup()
                  switchTable(activeSection);
               }))
       .append($('<div></div>')
-              .append($('<button></button>')
+              .append($('<select></select>')
                       .attr('id', 'filterSensorSetup')
-                      .addClass('rounded-border tool-button')
-                      .html(ioFilterLabels[filterMode])
-                      .click(function() { filterSensorSetup(); })))
+                      .attr('title', 'Status der Sensoren')
+                      .addClass('rounded-border input')
+                      .css('width', '-webkit-fill-available')      // as wide as the filter input and the buttons
+                      .css('width', '-moz-available')
+                      .append(ioFilterModes.map(m => $('<option></option>').val(m).text(ioFilterLabels[m])))
+                      .val(filterMode)
+                      .on('change', function() { filterSensorSetup($(this).val()); })))
       .append($('<div></div>')
               .addClass('button-group-spacing'))
       .append($('<div></div>')
@@ -202,11 +206,11 @@ function ioSectionId(valueType)
 }
 
 // the filter of the sensor setup, kept in the browser: all, without the unused ones (not connected / configured,
-//   reported by a service like p4mqttd, the default), only the active ones
+//   reported by a service like p4mqttd, the default), only the active ones, only the inactive ones (state 'D')
 
-const ioFilterModes = [ 'all', 'used', 'active' ];
-const ioFilterLabels = { 'all': '[alle]', 'used': '[belegte]', 'active': '[aktive]' };
-var filterMode = { '0': 'all', '1': 'active' }[localStorage.getItem(storagePrefix + 'ioFilterActive')] || 'used';
+const ioFilterModes = [ 'all', 'used', 'active', 'inactive' ];
+const ioFilterLabels = { 'all': 'alle', 'used': 'belegte', 'active': 'aktive', 'inactive': 'inaktive' };
+var filterMode = { '0': 'all', '1': 'active', '3': 'inactive' }[localStorage.getItem(storagePrefix + 'ioFilterActive')] || 'used';
 
 // the icon of a sensor type, the symbol of the value type is 'mdi:mdi-<name>'
 
@@ -216,19 +220,25 @@ function ioTypeIcon(valueType)
    return symbol.startsWith('mdi:') ? symbol.substring(4) : 'mdi-tune-variant';
 }
 
-function filterSensorSetup()
+function filterSensorSetup(mode)
 {
    function doProceed() {
-      filterMode = ioFilterModes[(ioFilterModes.indexOf(filterMode) + 1) % ioFilterModes.length];
-      localStorage.setItem(storagePrefix + 'ioFilterActive', { 'all': '0', 'active': '1', 'used': '2' }[filterMode]);
-      $("#filterSensorSetup").html(ioFilterLabels[filterMode]);
+      filterMode = mode;
+      localStorage.setItem(storagePrefix + 'ioFilterActive', { 'all': '0', 'active': '1', 'used': '2', 'inactive': '3' }[filterMode]);
       showTable(activeSection);
    }
 
+   // aborted -> the select box shows the filter in use again
+
+   $("#filterSensorSetup").val(filterMode);
+
    if (changes)
-      confirmDialog(doProceed, 'Changes pending, proceed and forget changes or abort?', 'Proceed', 'Abort');
-   else
+      confirmDialog(() => { $("#filterSensorSetup").val(mode); doProceed(); },
+                    'Changes pending, proceed and forget changes or abort?', 'Proceed', 'Abort');
+   else {
+      $("#filterSensorSetup").val(mode);
       doProceed();
+   }
 }
 
 function switchTable(section)
@@ -343,10 +353,14 @@ function showTable(section)
       let item = valueFacts[key];
       let usrtitle = item.usrtitle != null ? item.usrtitle : "";
 
-      if ((filterMode == 'active' && !item.state) || (filterMode == 'used' && item.unused && !item.state))
+      if ((filterMode == 'active' && !item.state) || (filterMode == 'used' && item.unused && !item.state)
+          || (filterMode == 'inactive' && (item.state || item.unused)))
          continue;
 
-      if (filterSensorExpression && !filterSensorExpression.test(item.title) && !filterSensorExpression.test(usrtitle))
+      // the expression matches the title, the own title or the id with the type ('P4VA', 'P4VA:0x1d')
+
+      if (filterSensorExpression && !filterSensorExpression.test(item.title) && !filterSensorExpression.test(usrtitle)
+          && !filterSensorExpression.test(key))
          continue;
 
       let sectionId = '';
@@ -705,18 +719,35 @@ function sensorAiSetup(type, address)
 
 function deleteValueFact(type, address)
 {
-   function doDelete()
-   {
-      console.log("sensor delete ", type, address);
+   let form = $('<div>')
+       .append($('<div>').addClass('dialog-content').text('Sensor ' + toKey(type, address) + ' löschen?'))
+       .append($('<div>').css('margin-top', '12px')
+               .append($('<input>').attr({ id: 'deleteWithData', type: 'checkbox' }).addClass('rounded-border input'))
+               .append($('<label>').attr('for', 'deleteWithData')
+                       .text('auch Messwerte, Spitzenwerte, Alarme und Schema-Element löschen')));
 
-      socket.send({ "event" : "storesensorsetup", "object" : {
-         'type' : type,
-         'address' : parseInt(address),
-         'action' : 'delete'
-      }});
-   }
+   form.dialog({
+      hide: "fade",
+      width: "auto",
+      modal: true,
+      title: "CONFIRM",
+      buttons: {
+         'Löschen': function() {
+            let withData = $('#deleteWithData').is(':checked');
+            $(this).dialog('close');
+            console.log("sensor delete ", type, address, withData ? "with data" : "");
 
-   confirmDialog(doDelete, 'Delete Sensor?', 'Delete', 'Cancel');
+            socket.send({ "event" : "storesensorsetup", "object" : {
+               'type' : type,
+               'address' : parseInt(address),
+               'action' : 'delete',
+               'withData' : withData
+            }});
+         },
+         'Abbrechen': function() { $(this).dialog('close'); }
+      },
+      close: function() { $(this).dialog('destroy').remove(); }
+   });
 }
 
 //***************************************************************************

@@ -1027,8 +1027,13 @@ function dispatchMessage(message)
       if (hadGps != gpsAvailable())     // the 'Map' tab depends on the GPS sensor
          prepareMenu();
 
-      if (currentPage == "sensorsetup")
+      if (currentPage == "sensorsetup") {
+         // the page is built again (e.g. after deleting a sensor), keep the position in the list
+
+         let scrollTop = $('#container').scrollTop();
          initSensorSetup();
+         $('#container').scrollTop(scrollTop);
+      }
    }
    else if (event == "images") {
       images = jMessage.object;

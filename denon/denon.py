@@ -7,7 +7,7 @@
 #  - status by HTTP (/goform/formMainZone_MainZoneXmlStatus.xml, /goform/formZone2_Zone2XmlStatus.xml)
 #  - commands by HTTP (/goform/formiPhoneAppDirect.xml?<command>), the same ASCII commands as the
 #    telnet port 23 (PWON, MV45, MUON, SINET, Z2ON, ...)
-#  - main zone and zone 2: power, volume (display in dB, push buttons louder / quieter), mute, source (names
+#  - main zone and zone 2: power, volume (as the receiver displays it: 0 - 98 or dB, push buttons louder / quieter), mute, source (names
 #    as renamed at the receiver), surround mode
 #
 # Free commands (scripts, actions) to the command topic: {"cmd": "MVUP"}
@@ -148,16 +148,22 @@ def fetchZone(path):
 
     # 'volume' is 0 - 98 (80 = 0 dB), the receiver reports dB (VolumeDisplay 'Absolute') or 0 - 98 ('Relative')
 
+    #   '--' is the minimum (the display shows '---'), 0
+
     try:
-        volume = float(text('MasterVolume'))
-        if text('VolumeDisplay') != 'Relative':
-            volume += 80
-        volume = round(volume, 1)
+        if text('MasterVolume') and not text('MasterVolume').strip('-'):
+            volume = 0.0
+        else:
+            volume = float(text('MasterVolume'))
+            if text('VolumeDisplay') != 'Relative':
+                volume += 80
+            volume = round(volume, 1)
     except ValueError:
         volume = None
 
     return { 'power': text('Power').upper() == 'ON', 'volume': volume, 'mute': text('Mute').lower() == 'on',
-             'source': text('InputFuncSelect'), 'sources': sources, 'surround': text('SurrMode') }
+             'source': text('InputFuncSelect'), 'sources': sources, 'surround': text('SurrMode'),
+             'relative': text('VolumeDisplay') == 'Relative' }
 
 def sourceName(zone, code):
     for name, c in zone['sources']:
@@ -230,6 +236,13 @@ inTopic = args.T.strip() + '/in'
 def publishInit():
     # restore: false - homectld mustn't switch the receiver by a restart of homectld
     mqtt.publish(args.T.strip(), json.dumps({ 'type': args.t.strip(), 'action': 'init', 'topic': inTopic, 'restore': False }))
+
+def volumeSensor(zone):
+    # the volume as the receiver displays it: 'Relative' in dB (-80 - 18), else 'Absolute' 0 - 98
+
+    if zone['relative']:
+        return round(zone['volume'] - 80, 1), 'dB'
+    return round(zone['volume'], 1), ''
 
 def publishMqtt(sensor):
     # the parameters with the first message of each sensor - the sensors except the power ones are
@@ -334,7 +347,8 @@ def update():
 
     if main and main['power']:
         if main['volume'] is not None:
-            publishMqtt({'type': stype, 'address': ADDR_VOLUME, 'kind': 'value', 'value': round(main['volume'] - 80, 1), 'unit': 'dB',
+            value, unit = volumeSensor(main)
+            publishMqtt({'type': stype, 'address': ADDR_VOLUME, 'kind': 'value', 'value': value, 'unit': unit,
                          'title': 'AVR Lautstärke'})
         publishButtons(ADDR_VOLUP, ADDR_VOLDOWN, 'AVR')
         publishMqtt({'type': stype, 'address': ADDR_MUTE, 'kind': 'status', 'state': main['mute'],
@@ -346,7 +360,8 @@ def update():
 
     if zone2 and zone2['power']:
         if zone2['volume'] is not None:
-            publishMqtt({'type': stype, 'address': ADDR_Z2_VOLUME, 'kind': 'value', 'value': round(zone2['volume'] - 80, 1), 'unit': 'dB',
+            value, unit = volumeSensor(zone2)
+            publishMqtt({'type': stype, 'address': ADDR_Z2_VOLUME, 'kind': 'value', 'value': value, 'unit': unit,
                          'title': 'AVR Zone 2 Lautstärke'})
         publishButtons(ADDR_Z2_VOLUP, ADDR_Z2_VOLDOWN, 'AVR Zone 2')
         publishMqtt({'type': stype, 'address': ADDR_Z2_MUTE, 'kind': 'status', 'state': zone2['mute'],

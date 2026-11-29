@@ -5,7 +5,7 @@
  *
  */
 
-#define _VERSION     "0.1.93"
+#define _VERSION     "0.1.94"
 #define VERSION_DATE "29.11.2026"
 
 #ifdef GIT_REV
@@ -16,6 +16,9 @@
 
 /*
  * ------------------------------------
+
+2026-11-29: version 0.1.94
+    - change: Samsung TV: apps Spotify and Rakuten TV, buttons in the remote widget
 
 2026-11-29: version 0.1.93
     - change: IO setup: filter 'inaktive'

@@ -50,7 +50,8 @@ parser.add_argument('-t',           nargs='?', help='Sensor type string (default
 parser.add_argument('-K',           nargs='?', help='Keys, one sensor each (default HOME,BACK,...)',
                     default="HOME,BACK,MENU,SOURCE,GUIDE,INFO,UP,DOWN,LEFT,RIGHT,ENTER,PLAY,PAUSE,STOP,FF,REWIND,CHUP,CHDOWN,VOLUP,VOLDOWN")
 parser.add_argument('-A',           nargs='?', help='Apps "Title=AppId,..."',
-                    default="Netflix=3201907018807,YouTube=111299001912,Prime Video=3201910019365,Disney+=3201901017640")
+                    default="Netflix=3201907018807,YouTube=111299001912,Prime Video=3201910019365,Disney+=3201901017640,"
+                            "Spotify=3201606009684,Rakuten TV=3201511006428")
 parser.add_argument('-v', type=int, nargs='?', help='Verbosity level (0-3) (default 0)', default=0)
 parser.add_argument('-l', action='store_true', help='Log to syslog (default console)')
 parser.add_argument('-s', action='store_true', help='Show current status and exit')

@@ -232,6 +232,8 @@ a sensor is unused if
 - a switch `<name> ... vorhanden` of the reachable menu is `nein` and the title of the sensor contains `<name>`
   ('Kondensatwärmetauscher vorhanden (P4 Pellet)' -> 'Abgastemperatur nach dem Kondensat- wärmetauscher')
 - a temperature reads 127 °C, the input without sensor (not for the flue gas)
+- a pump of a hydraulic module which no function of the reachable menu chooses ('Welche Pumpe wird für den Puffer
+  verwendet' -> 1, pump n is 'Pumpe 1|2 am Hydraulikmodul mit Adresse (n-1)/2')
 
 The menu is checked when the lists are read or loaded from the cache, the switches are read once afterwards, before
 the sweep over all sensors. The homectld sets the state of a deactivated unused sensor to `U` and marks it in the

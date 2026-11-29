@@ -5,7 +5,7 @@
  *
  */
 
-#define _VERSION     "0.1.91"
+#define _VERSION     "0.1.92"
 #define VERSION_DATE "29.11.2026"
 
 #ifdef GIT_REV
@@ -16,6 +16,10 @@
 
 /*
  * ------------------------------------
+
+2026-11-29: version 0.1.92
+    - change: p4mqttd: unused pumps of the hydraulic modules detected
+    - change: IO setup: filter 'belegte' as default
 
 2026-11-29: version 0.1.91
     - added: p4mqttd: detection of not connected / configured sensors, state 'U' in the IO setup

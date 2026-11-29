@@ -202,11 +202,11 @@ function ioSectionId(valueType)
 }
 
 // the filter of the sensor setup, kept in the browser: all, without the unused ones (not connected / configured,
-//   reported by a service like p4mqttd), only the active ones
+//   reported by a service like p4mqttd, the default), only the active ones
 
 const ioFilterModes = [ 'all', 'used', 'active' ];
 const ioFilterLabels = { 'all': '[alle]', 'used': '[belegte]', 'active': '[aktive]' };
-var filterMode = { '1': 'active', '2': 'used' }[localStorage.getItem(storagePrefix + 'ioFilterActive')] || 'all';
+var filterMode = { '0': 'all', '1': 'active' }[localStorage.getItem(storagePrefix + 'ioFilterActive')] || 'used';
 
 // the icon of a sensor type, the symbol of the value type is 'mdi:mdi-<name>'
 

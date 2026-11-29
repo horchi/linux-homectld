@@ -97,6 +97,7 @@
 //    - a boolean parameter '<name> ... vorhanden' of the reachable menu is 'nein' and the title of the sensor
 //      contains <name> (e.g. 'Kondensatwärmetauscher vorhanden' -> 'Abgastemperatur nach dem Kondensat- wärmetauscher')
 //    - a temperature reads 127 °C (the input without sensor), not for the flue gas
+//    - a pump of a hydraulic module which no function of the reachable menu chooses ('Welche Pumpe wird ...')
 // The menu is checked when the lists are read or loaded, the parameters once afterwards, before the sweep
 // over all sensors. The homectld shows them in the sensor setup (state 'U' of the value fact).
 //
@@ -122,7 +123,7 @@
 
 #include "p4io.h"
 
-#define P4MQTTD_VERSION "0.13.0"
+#define P4MQTTD_VERSION "0.13.1"
 
 #define semaphoreKey 0x3da00001
 
@@ -224,6 +225,7 @@ class P4Mqttd
       std::set<uint> reachableLevels();
       void checkUsageMenu();
       int checkUsageParameters();
+      int checkUsagePumps(const std::set<uint>& reachable);
       int loadCache();
       int saveCache();
       int pollOne(size_t index);
@@ -2051,6 +2053,80 @@ int P4Mqttd::checkUsageParameters()
    }
 
    tell(eloAlways, "Info: Checked %zu parameters '... vorhanden', %d more sensors unused", checked.size(), count);
+
+   checkUsagePumps(reachable);
+
+   return done;
+}
+
+//***************************************************************************
+// Usage of the pumps of the hydraulic modules
+//   the menu lists the pumps of all modules ('Hand / Analoge Ausgänge'), the functions of the
+//   installation choose their pump by number ('Welche Pumpe wird für den Puffer verwendet' -> 1),
+//   pump n is 'Pumpe <1|2> am Hydraulikmodul mit Adresse <(n-1)/2>' - a pump no reachable
+//   function uses is unused (only if all these parameters could be read)
+//***************************************************************************
+
+int P4Mqttd::checkUsagePumps(const std::set<uint>& reachable)
+{
+   std::set<uint> checked;
+   std::set<int> pumps;                            // the numbers in use
+   int count {0};
+
+   for (const auto& m : menu)
+   {
+      if (m.type != Fs::mstParSet1 || !m.address || !reachable.count(m.parent) || checked.count(m.address))
+         continue;
+
+      std::string title {trimMenuTitle(m.title)};
+
+      if (!strstr(title.c_str(), "Pumpe"))
+         continue;
+
+      checked.insert(m.address);
+
+      Fs::ConfigParameter p(m.address);
+
+      lockBus();
+      int status {request->getParameter(&p)};
+      unlockBus();
+      usleep(busGapMs * 1000);
+
+      if (status != success)
+      {
+         tell(eloAlways, "Warning: Reading the parameter 0x%04x '%s' failed (%d), the pumps stay as they are",
+              m.address, title.c_str(), status);
+         return fail;
+      }
+
+      int number {atoi(p.toNice(m.type).string())};
+      tell(eloDetail, "Parameter 0x%04x '%s' is %d", m.address, title.c_str(), number);
+      pumps.insert(number);
+   }
+
+   if (checked.empty())
+      return done;                                 // nothing which chooses a pump, no idea
+
+   for (auto& s : sensors)
+   {
+      int pump {0};
+      int module {0};
+
+      if (s.type != "P4AO" || !s.unused.empty()
+          || sscanf(s.title.c_str(), "Pumpe %d am Hydraulikmodul mit Adresse %d", &pump, &module) != 2
+          || pump < 1 || pump > 2 || module < 0)
+         continue;
+
+      int number {module * 2 + pump};
+
+      if (!pumps.count(number))
+      {
+         s.unused = "pump " + std::to_string(number) + " isn't chosen by a function of the installation";
+         count++;
+      }
+   }
+
+   tell(eloAlways, "Info: Checked %zu parameters of the pumps, %d pumps of the hydraulic modules unused", checked.size(), count);
 
    return done;
 }

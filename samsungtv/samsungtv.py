@@ -57,6 +57,7 @@ parser.add_argument('-l', action='store_true', help='Log to syslog (default cons
 parser.add_argument('-s', action='store_true', help='Show current status and exit')
 parser.add_argument('--pair', action='store_true', help='Connect once to get the token (confirm the popup on the TV) and exit')
 parser.add_argument('--key',        nargs='?', help='Send a key (e.g. KEY_VOLUP) and exit', default="")
+parser.add_argument('--apps', action='store_true', help='List the installed apps (title and app id, the TV must be on) and exit')
 
 args = parser.parse_args()
 
@@ -356,6 +357,49 @@ if args.key.strip() != '':
     rc = sendKey(args.key.strip())
     tvClose()
     sys.exit(0 if rc else 1)
+
+def installedApps():
+    # the installed apps via the websocket ('ed.installedApp.get'), None if the TV doesn't
+    # answer (not supported by all models) - the answer may follow other events
+    conn = tvRemote().open()
+    conn.send(json.dumps({'method': 'ms.channel.emit', 'params': {'event': 'ed.installedApp.get', 'to': 'host'}}))
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        try:
+            msg = json.loads(conn.recv())
+        except websocket.WebSocketTimeoutException:
+            continue
+        if msg.get('event') == 'ed.installedApp.get':
+            return msg.get('data', {}).get('data', [])
+    return None
+
+if args.apps:
+    if powerState()[0] != 'on':
+        print("The TV is not on, switch it on first")
+        sys.exit(1)
+    try:
+        installed = installedApps()
+    except Exception as e:
+        print(f"Websocket request failed: {e}")
+        installed = None
+    if installed:
+        installed.sort(key=lambda a: a.get('name', '').lower())
+        for a in installed:
+            print(f"{a.get('appId', ''):<24} {a.get('name', '')}")
+        names = [re.sub('[,=]', ' ', a.get('name', '')).strip() for a in installed]
+        print("\nFor -A (remove the unwanted ones):")
+        print('"' + ','.join(f"{n}={a.get('appId', '')}" for n, a in zip(names, installed)) + '"')
+    else:
+        # fallback: check the configured apps (-A) via REST
+        print("The TV doesn't send its app list, checking the configured apps (-A) via REST:")
+        for title, appId in apps.items():
+            try:
+                tvRemote().rest_app_status(appId)
+                print(f"{appId:<24} {title:<20} installed")
+            except Exception:
+                print(f"{appId:<24} {title:<20} not found")
+    tvClose()
+    sys.exit(0)
 
 if args.s:
     state, info = powerState()

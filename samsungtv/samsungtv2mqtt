@@ -1,6 +1,7 @@
 # Usage:
 #  samsungtv [-h] [-H [H]] [-M [M]] [-B [B]] [-P [P]] [-k [K]] [-i [I]] [-m [M]] [-p [P]]
 #            [-T [T]] [-t [T]] [-K [K]] [-A [A]] [-v [V]] [-l] [-s] [--pair] [--key [KEY]]
+#            [--apps]
 #
 #   -H [H]       TV IP / hostname
 #   -M [M]       TV MAC address (Wake-on-LAN)
@@ -20,6 +21,7 @@
 #   -s           Show current status and exit
 #   --pair       Connect once to get the token (confirm the popup on the TV) and exit
 #   --key [KEY]  Send a key (e.g. KEY_VOLUP) and exit
+#   --apps       List the installed apps (title and app id, the TV must be on) and exit
 
 SAMSUNGTV_MQTT="-m localhost"
 SAMSUNGTV_TOPIC="-T homectld2mqtt/samsungtv"

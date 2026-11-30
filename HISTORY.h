@@ -5,8 +5,8 @@
  *
  */
 
-#define _VERSION     "0.1.94"
-#define VERSION_DATE "29.11.2026"
+#define _VERSION     "0.1.95"
+#define VERSION_DATE "30.11.2026"
 
 #ifdef GIT_REV
 #  define VERSION _VERSION "-GIT" GIT_REV
@@ -16,6 +16,10 @@
 
 /*
  * ------------------------------------
+
+2026-11-30: version 0.1.95
+    - added: samsungtv.py: option --apps lists the installed apps with their app id
+    - change: README samsungtv / denon: sensor topic, broker and activation of the sensors
 
 2026-11-29: version 0.1.94
     - change: Samsung TV: apps Spotify and Rakuten TV, buttons in the remote widget

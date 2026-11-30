@@ -37,6 +37,17 @@ adjust `/etc/default/denon2mqtt` (host), then
     denon.py -H <host> -s          # status of both zones
     systemctl restart denon
 
+Add the topic of the service in the WEBIF (Setup → Konfiguration → MQTT → 'Zusätzliche sensor Topics',
+one entry per topic) - without it homectld doesn't read the sensors (the widget stays pale):
+
+    homectld2mqtt/denon
+
+The service (`-m` / `-p` in `/etc/default/denon2mqtt`) and homectld ('MQTT Broker Url') must use the
+same broker.
+
+New sensors are added inactive, activate them in the WEBIF (Setup → Sensor Setup, type DENON, 'Aktiv').
+Except the power sensors they appear only while their zone is on.
+
 ## Widget
 
 The HTML widget template 'Denon AVR' (delivered with homectld, etc/configs/htmlWidgetTemplates.json) looks like the front of the receiver (power, display

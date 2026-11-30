@@ -3,6 +3,8 @@
 
 - Anzeige der Widget defaults im Sensor Setup als Tab im Info Dialog
 - add write of victron registers to WEBIF
+- config item to edit the /etc/default files of the MQTT services (samsungtv2mqtt, denon2mqtt, w1mqtt, ...)
+  comfortably in the WEBIF (today only the script parameters, by hand), restart of the service after storing
 
 ## HTML widgets - JS snippets
 

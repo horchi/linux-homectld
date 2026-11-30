@@ -18,6 +18,13 @@ Free keys / apps (e.g. by scripts) to the topic `homectld2mqtt/samsungtv/in`:
     mosquitto_pub -t homectld2mqtt/samsungtv/in -m '{"key": "KEY_HOME"}'
     mosquitto_pub -t homectld2mqtt/samsungtv/in -m '{"app": "Netflix"}'
 
+The app ids of the TV (to adjust `-A`, the TV must be on):
+
+    samsungtv.py -H <ip> --apps
+
+It prints the installed apps and a ready `-A` string. Some models don't send the app list, then the
+apps of `-A` are checked via REST (installed / not found).
+
 ## TV settings
 
 - *Settings → General → Network → Expert Settings → Power On with Mobile* (Wake-on-LAN) on
@@ -36,6 +43,17 @@ adjust `/etc/default/samsungtv2mqtt` (IP, MAC), then pair once (confirm the popu
 
 The token is stored in `/etc/homectld/samsungtv.token`.
 
+Add the topic of the service in the WEBIF (Setup → Konfiguration → MQTT → 'Zusätzliche sensor Topics',
+one entry per topic) - without it homectld doesn't read the sensors (the widget stays pale):
+
+    homectld2mqtt/samsungtv
+
+The service (`-m` / `-p` in `/etc/default/samsungtv2mqtt`) and homectld ('MQTT Broker Url') must use the
+same broker.
+
+New sensors are added inactive, activate them in the WEBIF (Setup → Sensor Setup, type SAMTV, 'Aktiv').
+Except the power sensor they appear only while the TV is on.
+
 ## Remote control widget
 
 The HTML widget template 'Samsung TV Fernbedienung' (delivered with homectld, etc/configs/htmlWidgetTemplates.json)
@@ -44,3 +62,8 @@ looks like the small Samsung remote
 (click: guide) and the app buttons). Add an HTML widget to the dashboard and select the template, the parameters are
 the sensors SAMTV:0x.. (default addresses), adjustable per widget. The app buttons need `data-set` with
 a text value (homectld 0.1.50).
+
+The app buttons send only the title (`data-value="Netflix"`), the app id comes from `-A` of the service.
+Another app id: adjust `-A` only. Another app: add it to `-A` and a button to the widget, its `data-value`
+must match the title of `-A` (also used to mark the visible app). A button whose title is missing in `-A`
+is hidden (`{{p.app.choices has 'Netflix' ? : hide}}`, the choices of SAMTV:0x04 are the titles of `-A`).

@@ -14,7 +14,8 @@
  *    {{W1:0x01}}              value of the sensor
  *    {{W1:0x01.unit}}         field of the sensor: value, state, text, unit, title, valid, battery,
  *                             last, peakmax, peakmin, color, key, active (state e.g. motion of a motion sensor;
- *                             active: the sensor exists and is active in the IO setup, e.g. to hide an element)
+ *                             active: the sensor exists and is active in the IO setup, e.g. to hide an element;
+ *                             choices: the comma separated choices of the sensor, e.g. the apps of SAMTV:0x04)
  *    {{W1:0x01|1}}            value with 1 decimal
  *    {{DZL:0x03 ? an : aus}}  'an' if the field (default value) is set (not 0 / false / empty)
  *    {{p.temp}}               parameter of the widget, a sensor key as parameter works like
@@ -23,6 +24,7 @@
  *                             is not used, a template hides the element of an empty parameter)
  *    {{p.vl - p.rl|1}}        calculation: + - * / and ( ), numbers, refs (no eval, see htmlWidgetEval())
  *    {{p.temp > 25 ? warm : ok}}  comparison: > < >= <= == != (text compare with ==, != : {{p.x == 'auf' ? ..}})
+ *    {{p.app.choices has 'Netflix' ? : hidden}}  'has': the comma separated list contains the entry (exact match)
  *    {{DZS:0x23.changed|ago}} 'vor 3 min'; fields age / changed are the seconds since the last update / change
  *    {{DZS:0x23.changed|since}} 'seit 3 min' ({{p.pump ? an : aus}} {{p.pump.changed|since}} -> 'an seit 2 Tagen')
  *    {{w.id}}                 unique id of the widget (prefix for own ids: id="{{w.id}}-temp")
@@ -189,6 +191,7 @@ function htmlWidgetField(key, field, ctx)
       case 'active':  return !!(fact && fact.state);      // exists and is active (IO setup)
       case 'title':   return factTitle(key);
       case 'unit':    return fact ? fact.unit : '';
+      case 'choices': return fact && fact.choices != null ? fact.choices : (sensor ? sensor.choices : null);
       case 'last':    return sensor && sensor.last ? new Date(sensor.last * 1000).toLocaleTimeString(dateLocale) : '';
       case 'age':                       // seconds since the last update resp. change
       case 'changed': {
@@ -224,7 +227,7 @@ function htmlWidgetAgo(seconds, since = false)
 
 //***************************************************************************
 // Expression of a placeholder (no eval):
-//   expr    := sum [ ('>' | '<' | '>=' | '<=' | '==' | '!=') sum ]
+//   expr    := sum [ ('>' | '<' | '>=' | '<=' | '==' | '!=' | 'has') sum ]
 //   sum     := term { ('+' | '-') term }
 //   term    := factor { ('*' | '/') factor }
 //   factor  := number | 'text' | "text" | ref | '(' expr ')' | '-' factor
@@ -238,7 +241,7 @@ function htmlWidgetTokens(text)
       ['ref',    /^[A-Za-z0-9_]+:(?:0x[0-9a-fA-F]+|[0-9]+)(?:\.\w+)?/],
       ['number', /^[0-9]+(?:\.[0-9]+)?/],
       ['string', /^'[^']*'|^"[^"]*"/],
-      ['op',     /^(?:>=|<=|==|!=|[<>+\-*\/()])/]
+      ['op',     /^(?:>=|<=|==|!=|has\b|[<>+\-*\/()])/]
    ];
    let tokens = [];
 
@@ -356,9 +359,12 @@ function htmlWidgetEval(text, ctx)
    function expr() {
       let v = sum();
 
-      if (['>', '<', '>=', '<=', '==', '!='].includes(peek())) {
+      if (['>', '<', '>=', '<=', '==', '!=', 'has'].includes(peek())) {
          let op = tokens[pos++].text;
          let w = sum();
+
+         if (op == 'has')                    // comma separated list contains the entry (exact, trimmed)
+            return v != null && w != null && String(v).split(',').map(e => e.trim()).includes(String(w).trim());
          let a = htmlWidgetNumber(v), b = htmlWidgetNumber(w);
 
          if (a == null || b == null) {       // not numeric -> text compare (== / != only)
@@ -955,12 +961,13 @@ async function initHtmlWidgetsPage()
                        .click(function() { deleteHtmlWidget(); })))
        .append($('<div></div>').addClass('htmlWidgetHelp')
                .html('<b>Platzhalter:</b> <code>{{W1:0x01}}</code> Wert, <code>{{W1:0x01|1}}</code> eine Nachkommastelle, ' +
-                     '<code>{{W1:0x01.unit}}</code> Feld (value, state, text, unit, title, valid, battery, last, age, changed, peakmax, peakmin, active; state z. B. Bewegung, ' +
-                     'active: Sensor vorhanden und aktiv, z. B. <code>{{p.temp.active ? : hide}}</code> zum Ausblenden), ' +
+                     '<code>{{W1:0x01.unit}}</code> Feld (value, state, text, unit, title, valid, battery, last, age, changed, peakmax, peakmin, active, choices; state z. B. Bewegung, ' +
+                     'active: Sensor vorhanden und aktiv, z. B. <code>{{p.temp.active ? : hide}}</code> zum Ausblenden, choices: die Auswahl des Sensors mit Komma getrennt), ' +
                      '<code>{{DZL:0x03 ? an : aus}}</code> Bedingung, <code>{{p.temp}}</code> Parameter (ein Sensor-Key als Parameter wirkt wie der Key), ' +
                      '<code>{{w.id}}</code> eindeutige ID des Widgets für eigene IDs (<code>id="{{w.id}}-temp"</code>)<br>' +
                      '<b>Ausdrücke:</b> <code>{{p.vl - p.rl|1}}</code> rechnen (+ - * / und Klammern), ' +
                      '<code>{{p.temp > 25 ? warm : ok}}</code> vergleichen (&gt; &lt; &gt;= &lt;= == !=, Text in \'...\'), ' +
+                     '<code>{{p.app.choices has \'Netflix\' ? : hide}}</code> Liste enthält den Eintrag, ' +
                      '<code>{{p.motion.changed|ago}}</code> \'vor 3 min\', <code>|since</code> \'seit 3 min\' (Felder age / changed: Sekunden seit Update / Änderung)<br>' +
                      '<b>Aktionen:</b> <code>data-toggle="DZL:0x03"</code> schalten, <code>data-set="HMB:0x02" data-value="0"</code> Helligkeit / Position, ' +
                      '<code>data-set="SAMTV:0x04" data-value="Netflix"</code> Auswahl (Text), ' +

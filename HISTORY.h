@@ -5,8 +5,8 @@
  *
  */
 
-#define _VERSION     "0.1.95"
-#define VERSION_DATE "30.11.2026"
+#define _VERSION     "0.1.96"
+#define VERSION_DATE "01.12.2026"
 
 #ifdef GIT_REV
 #  define VERSION _VERSION "-GIT" GIT_REV
@@ -16,6 +16,9 @@
 
 /*
  * ------------------------------------
+
+2026-12-01: version 0.1.96
+    - added: samsungtv: apps (-A) by SAMSUNGTV_APPS in /etc/default/samsungtv2mqtt, empty arguments ignored
 
 2026-11-30: version 0.1.95
     - added: samsungtv.py: option --apps lists the installed apps with their app id

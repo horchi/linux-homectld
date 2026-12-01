@@ -23,7 +23,10 @@ The app ids of the TV (to adjust `-A`, the TV must be on):
     samsungtv.py -H <ip> --apps
 
 It prints the installed apps and a ready `-A` string. Some models don't send the app list, then the
-apps of `-A` are checked via REST (installed / not found).
+apps of `-A` are checked via REST (installed / not found). In `/etc/default/samsungtv2mqtt` `-A` has its own
+variable (systemd passes each variable as one argument, titles may contain blanks):
+
+    SAMSUNGTV_APPS="-A Netflix=3201907018807,Prime Video=3201910019365"
 
 ## TV settings
 

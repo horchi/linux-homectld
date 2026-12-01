@@ -59,7 +59,7 @@ parser.add_argument('--pair', action='store_true', help='Connect once to get the
 parser.add_argument('--key',        nargs='?', help='Send a key (e.g. KEY_VOLUP) and exit', default="")
 parser.add_argument('--apps', action='store_true', help='List the installed apps (title and app id, the TV must be on) and exit')
 
-args = parser.parse_args()
+args = parser.parse_args([a for a in sys.argv[1:] if a.strip()])   # an unset variable of the unit is an empty argument
 
 # ── homectld sensors ──────────────────────────────────────────────────────────
 

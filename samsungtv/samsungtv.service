@@ -9,7 +9,7 @@ StartLimitBurst = 5
 [Service]
 EnvironmentFile=-/etc/default/samsungtv2mqtt
 Type = simple
-ExecStart = <BINDEST>/samsungtv.py ${SAMSUNGTV_MQTT} ${SAMSUNGTV_TOPIC} ${SAMSUNGTV_HOST} ${SAMSUNGTV_MAC} ${SAMSUNGTV_LOG_LEVEL} ${SAMSUNGTV_OPTS}
+ExecStart = <BINDEST>/samsungtv.py ${SAMSUNGTV_MQTT} ${SAMSUNGTV_TOPIC} ${SAMSUNGTV_HOST} ${SAMSUNGTV_MAC} ${SAMSUNGTV_LOG_LEVEL} ${SAMSUNGTV_APPS} ${SAMSUNGTV_OPTS}
 Restart = always
 RestartSec = 30
 

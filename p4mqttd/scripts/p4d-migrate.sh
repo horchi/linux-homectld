@@ -28,11 +28,12 @@
 #
 #   Without --run nothing is written (dry run: shows what would be taken over).
 #
-# Usage:  p4d-migrate.sh [--run] [--only facts,samples,peaks,errors,pellets,alerts,schema] [--from YYYY-MM-DD] [--known-only]
-#                        [--from-db p4] [--to-db homectl] [--mysql-opts "-uroot -p..."]
+# Usage:  p4d-migrate.sh [--run] [--only facts,samples,peaks,errors,pellets,alerts,schema] [--from YYYY-MM-DD] [--until YYYY-MM-DD]
+#                        [--known-only] [--from-db p4] [--to-db homectl] [--mysql-opts "-uroot -p..."]
 #   --run          really write
 #   --only         only these parts (comma separated), default all
 #   --from         samples: only those since this day (default all)
+#   --until        samples: only those up to this day, this day included (default all)
 #   --known-only   samples: only those of sensors which exist as valuefacts in the target (default: all, a missing
 #                  sensor is shown, e.g. one you deleted in the homectld; its samples are taken over anyway)
 #   --from-db      database of the p4d (default p4)
@@ -54,6 +55,7 @@ TODB=homectl
 RUN=no
 ONLY="facts,samples,peaks,errors,pellets,alerts,schema"
 SINCE=""
+UNTIL=""
 KNOWN_ONLY=no
 MYSQL_OPTS=""
 
@@ -62,6 +64,7 @@ while [ $# -gt 0 ]; do
       --run)        RUN=yes ;;
       --only)       ONLY="$2"; shift ;;
       --from)       SINCE="$2"; shift ;;
+      --until)      UNTIL="$2"; shift ;;
       --known-only) KNOWN_ONLY=yes ;;
       --types)      TYPES="$2"; shift ;;
       --from-db)    FROMDB="$2"; shift ;;
@@ -126,6 +129,7 @@ say "from '${FROMDB}' to '${TODB}'$( [ "$RUN" = yes ] && echo ', WRITING' || ech
 
 SINCE_COND=""
 [ -n "$SINCE" ] && SINCE_COND=" and time >= '${SINCE}'"
+[ -n "$UNTIL" ] && SINCE_COND="${SINCE_COND} and time < '${UNTIL}' + interval 1 day"
 
 # a W1 sensor only with samples in the p4d - the condition for the rows of the alias $1 (valuefacts,
 #   peaks, sensoralert, schemaconf of the p4d)

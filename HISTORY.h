@@ -5,8 +5,8 @@
  *
  */
 
-#define _VERSION     "0.1.96"
-#define VERSION_DATE "01.12.2026"
+#define _VERSION     "0.1.97"
+#define VERSION_DATE "02.12.2026"
 
 #ifdef GIT_REV
 #  define VERSION _VERSION "-GIT" GIT_REV
@@ -16,6 +16,10 @@
 
 /*
  * ------------------------------------
+
+2026-12-02: version 0.1.97
+    - added: p4d-migrate.sh: option --until, samples only up to this day
+    - change: p4mqttd README: script sensors (SC) not taken over
 
 2026-12-01: version 0.1.96
     - added: samsungtv: apps (-A) by SAMSUNGTV_APPS in /etc/default/samsungtv2mqtt, empty arguments ignored

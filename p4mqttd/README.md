@@ -289,14 +289,14 @@ and are **not** blocked by the read only mode of the daemon.
 
 | Part (`--only`) | Source (`p4`) | Target (`homectl`) |
 |---|---|---|
-| `samples` | `samples` of the types VA, DI, DO, AO, UD, SD, W1, SC, CV, PA | `samples` with the type `P4…` (VA -> P4VA, ...), the address stays |
+| `samples` | `samples` of the types VA, DI, DO, AO, UD, SD, W1, CV, PA | `samples` with the type `P4…` (VA -> P4VA, ...), the address stays |
 | `peaks` | `peaks` | `peaks`, merged: the smaller minimum and the larger maximum win |
 | `errors` | `errors` | `p4errors` (as history, `mailcnt >= 1`, they are not mailed) |
 | `pellets` | `pellets` | `p4pellets` |
 | `alerts` | `sensoralert` (type VA -> P4VA, ...) | `sensoralert`, only simple alerts (no link to another alert), receivers and texts as they are |
 | `schema` | `schemaconf` | `schemaconf` with the type `P4…` (UC -> P4UC texts, CN -> P4CN lines): the elements with their position, size, colors and the functions; elements which exist without a position (placeholders of an earlier take over) are filled, the sensors in the functions (`getItem("VA:0x0")`) get the prefix (`P4VA`) |
 
-Not taken over: dashboards, widgets, groups, users and the configuration (set the few values you need by hand), the menu and
+Not taken over: script sensors (SC), dashboards, widgets, groups, users and the configuration (set the few values you need by hand), the menu and
 the time programs (p4mqttd reads them from the control).
 
 ```
@@ -313,8 +313,9 @@ mysqldump homectl > homectl.sql                       # a backup of the target f
 | `--run` | really write, without it it is a dry run |
 | `--only a,b` | only these parts (`samples,peaks,errors,pellets,alerts,schema`) |
 | `--from YYYY-MM-DD` | samples: only since this day |
+| `--until YYYY-MM-DD` | samples: only up to this day (included) |
 | `--known-only` | samples: skip sensors which are no valuefacts in the target (e.g. one you deleted there), by default they are taken over anyway and shown with a note |
-| `--types "VA DO ..."` | the types of the p4d for samples and peaks, default `VA DI DO AO UD SD W1 SC CV PA` |
+| `--types "VA DO ..."` | the types of the p4d for samples and peaks, default `VA DI DO AO UD SD W1 CV PA` |
 | `--from-db`, `--to-db` | names of the databases, default `p4` and `homectl` |
 | `--mysql-opts "..."` | options for the mysql client (user, password, host) |
 

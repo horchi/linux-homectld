@@ -1,11 +1,11 @@
 /*
- * -----------------------------------
- * Daemon /  Revision History
- * -----------------------------------
+ * ---------------------------------------
+ * Home Control Daemon /  Revision History
+ * ---------------------------------------
  *
  */
 
-#define _VERSION     "0.1.98"
+#define _VERSION     "0.1.99"
 #define VERSION_DATE "02.12.2026"
 
 #ifdef GIT_REV
@@ -15,7 +15,20 @@
 #endif
 
 /*
- * ------------------------------------
+ * ----------------------------------------
+
+2026-12-02: version 0.1.99
+    - added: HTML widgets: data-confirm (action only by a second click within 2 s), vibration at actions
+    - change: Samsung TV remote: switching off only by a double click and vibration at actions (by babelbernd)
+    - change: widget setup: bar width >= 1, scale step of Meter/MeterLevel not negative (0 = automatic) (by babelbernd)
+    - bugfix: Meter/MeterLevel: max. 50 ticks, endless loop at very small scale range fixed (by babelbernd)
+    - added: build warning if libwebsockets is built without extensions (no permessage-deflate)
+    - added: LMC: source of the current track (library, Spotify, radio, ...)
+    - added: LMC: menu 'Apps' (SpotOn/Spotify) with browsing, search, open/play/append of lists and tracks
+    - added: LMC: menu step back
+    - added: Zigbee page: switch for each channel (light) of a device
+    - added: light rules: optional date range (e.g. 15.11. - 06.01.)
+    - change: cleaned unused img/icon images, widget defaults now using MDI symbols instead
 
 2026-12-02: version 0.1.98
     - change: backup.sh: tables by 'show tables', dump errors detected, config.tgz only if files exist
@@ -1122,5 +1135,5 @@
 2020-04-16: version 0.0.1
    - start of implementation
 
- * ------------------------------------
+ * ----------------------------------------
  */

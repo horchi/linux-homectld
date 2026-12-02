@@ -276,6 +276,7 @@ int HomeCtl::performLogin(json_t* oObject)
    {
       wsClients[(void*)client].type = ctWithLogin;
       wsClients[(void*)client].rights = tableUsers->getIntValue("RIGHTS");
+      cWebSock::setProxyToken(token, wsClients[(void*)client].rights & urControl);   // VDR remote (vdrproxy.c)
    }
    else
    {
@@ -1455,7 +1456,10 @@ int HomeCtl::storeUserConfig(json_t* oObject, long client)
    }
 
    if (count)
+   {
+      cWebSock::clearProxyTokens();    // rights / token changed, registered again at the next login
       replyResult(success, client, "Gespeichert");
+   }
 
    tableUsers->reset();
 

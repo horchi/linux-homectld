@@ -42,6 +42,10 @@
  *                  the program (absolute path) must be in the whitelist
  *                  /etc/homectld/scene-commands-whitelist.conf:  [ "/usr/sbin/etherwake", "/usr/bin/ping" ]
  *
+ *  Optional "state": { key, op, value } (a condition, next to "steps"): the state of the scene follows
+ *  the condition, e.g. "TV on" -> the symbol widget switches its symbol / color. Without it the state
+ *  is 'running'. The running is shown by 'working' anyway.
+ *
  *  All steps: 'if': { key, op, value } - the step is skipped if the condition is not true
  *             'title' - text of the step for the state text
  *
@@ -284,7 +288,8 @@ bool HomeCtl::sceneRunning(uint address)
 // Status (state, working and text of the sensor, push to the clients)
 //***************************************************************************
 
-void HomeCtl::sceneStatus(uint address, bool running, const std::string& text, int step, const char* result)
+void HomeCtl::sceneStatus(uint address, bool running, const std::string& text, int step, const char* result,
+                          const std::string& message)
 {
    SensorData& sensor {sensors["SCN"][address]};
    SceneInfo& info {sceneInfo[address]};
@@ -298,7 +303,7 @@ void HomeCtl::sceneStatus(uint address, bool running, const std::string& text, i
       info.warnings = itRun->second.warnings;
 
    sensor.working = running;
-   sensor.setState(running);
+   sensor.setState(sceneState(address));
    sensor.setText(text);
 
    json_t* ojData {json_object()};
@@ -315,6 +320,7 @@ void HomeCtl::sceneStatus(uint address, bool running, const std::string& text, i
 
    json_object_set_new(ojScene, "step", json_integer(info.step));
    json_object_set_new(ojScene, "result", json_string(info.result.c_str()));
+   json_object_set_new(ojScene, "message", json_string(message.empty() ? text.c_str() : message.c_str()));
 
    for (const auto& [wStep, wMessage] : info.warnings)
    {
@@ -327,19 +333,24 @@ void HomeCtl::sceneStatus(uint address, bool running, const std::string& text, i
    json_object_set_new(ojScene, "warnings", ojWarnings);
    json_object_set_new(ojData, "scene", ojScene);
 
+   if (!running)
+      storeIoState("SCN", address);    // the state for the next start (loadIoStates())
+
    char* key {};
    asprintf(&key, "SCN:0x%02x", address);
    jsonSensorList[key] = ojData;
    free(key);
 
    pushDataUpdate("update", 0L);
+   haspPublishSensor(sensor);          // openHASP panel (state, text, ring)
 }
 
 //***************************************************************************
 // Describe a Step (for the state text)
+//   brief: short for the widget (Symbol-Text), e.g. "TV", "2.5 s", "warte TV", "etherwake"
 //***************************************************************************
 
-std::string HomeCtl::sceneDescribe(json_t* step)
+std::string HomeCtl::sceneDescribe(json_t* step, bool brief)
 {
    std::string title {getStringFromJson(step, "title", "")};
 
@@ -359,9 +370,34 @@ std::string HomeCtl::sceneDescribe(json_t* step)
          key = sensor->title;
    }
 
+   char sec[32];
+   snprintf(sec, sizeof(sec), "%g s", json_number_value(json_object_get(step, "sec")));
+
+   if (brief)
+   {
+      if (what == "set")     return key;
+      if (what == "waitfor") return "warte " + key;
+      if (what == "wait")    return sec;
+
+      if (what == "shell")
+      {
+         std::string cmd {getStringFromJson(step, "cmd", "")};
+         cmd = cmd.substr(0, cmd.find(' '));
+         size_t slash {cmd.rfind('/')};
+         return slash != std::string::npos ? cmd.substr(slash+1) : cmd;
+      }
+
+      if (what == "scene")
+      {
+         const SensorData* sensor {getSensor("SCN", getIntFromJson(step, "id", na))};
+         std::string name {sensor && !sensor->title.empty() ? sensor->title : "Szene"};
+         return std::string(getStringFromJson(step, "mode", "start")) == "stop" ? name + " stop" : name;
+      }
+   }
+
    if (what == "set")     return "setze " + key;
    if (what == "waitfor") return "warte auf " + key;
-   if (what == "wait")    return "warte " + std::to_string((int)json_number_value(json_object_get(step, "sec"))) + " s";
+   if (what == "wait")    return std::string("warte ") + sec;
    if (what == "scene")   return std::string(getStringFromJson(step, "mode", "start")) == "stop" ? "Szene beenden" : "Szene starten";
    if (what == "shell")   return std::string("Befehl ") + getStringFromJson(step, "cmd", "");
    if (what == "goto")    return "springe zu Schritt " + std::to_string(getIntFromJson(step, "step", 0));
@@ -443,6 +479,138 @@ bool HomeCtl::sceneCondition(json_t* cond)
    if (op == ">=") return current >= wanted;
 
    return current == wanted;
+}
+
+//***************************************************************************
+// State (optional condition 'state' of the SETTINGS, else running)
+//***************************************************************************
+
+void HomeCtl::sceneStateLoad(uint address, const char* settings)
+{
+   auto it {sceneStateConds.find(address)};
+
+   if (it != sceneStateConds.end())
+   {
+      json_decref(it->second);
+      sceneStateConds.erase(it);
+   }
+
+   json_t* jSettings {isEmpty(settings) ? nullptr : jsonLoad(settings, 0, true)};
+
+   if (!jSettings)
+      return;
+
+   json_t* jState {json_object_get(jSettings, "state")};
+
+   if (json_is_object(jState) && !isEmpty(getStringFromJson(jState, "key", "")))
+      sceneStateConds[address] = json_incref(jState);
+
+   json_decref(jSettings);
+   sceneStateNextMs = 0;                  // check at once
+}
+
+std::string HomeCtl::sceneStateText(uint address)
+{
+   if (!sceneStateConds.contains(address))
+      return "";
+
+   return sceneState(address) ? "gestartet" : "gestoppt";
+}
+
+// the sensor of the condition has data (after the start of the daemon not until it delivers)
+
+bool HomeCtl::sceneStateKnown(uint address)
+{
+   auto it {sceneStateConds.find(address)};
+
+   if (it == sceneStateConds.end())
+      return true;
+
+   std::string type;
+   uint condAddress {0};
+
+   if (!sceneParseKey(getStringFromJson(it->second, "key", ""), type, condAddress))
+      return true;
+
+   const SensorData* sensor {getSensor(type.c_str(), condAddress)};
+
+   return !sensor || sensor->valid();
+}
+
+bool HomeCtl::sceneState(uint address)
+{
+   auto it {sceneStateConds.find(address)};
+
+   if (it == sceneStateConds.end())
+      return sceneRunning(address);
+
+   if (!sceneStateKnown(address))
+      return sensors["SCN"][address].state;      // no data of the sensor yet (start of the daemon), keep the state
+
+   return sceneCondition(it->second);
+}
+
+//***************************************************************************
+// State Check (called by meanwhile(), 2 times a second)
+//   the state follows the condition, push to the clients on a change
+//***************************************************************************
+
+int HomeCtl::sceneStateCheck()
+{
+   uint64_t now {cTimeMs::Now()};
+
+   if (now < sceneStateNextMs)
+      return done;
+
+   sceneStateNextMs = now + 500;
+
+   auto itScn {sensors.find("SCN")};
+
+   if (itScn == sensors.end())
+      return done;
+
+   bool changed {false};
+
+   for (auto& [address, sensor] : itScn->second)
+   {
+      if (!sceneStateKnown(address))
+         continue;                     // keep the state (restored by loadIoStates()) until the sensor has data
+
+      bool on {sceneState(address)};
+      bool running {sceneRunning(address)};
+      std::string stateText {running ? "" : sceneStateText(address)};
+
+      // the text follows the state while the scene is idle ('gestartet' / 'gestoppt'), at the start too
+
+      if (sensor.state == on && (stateText.empty() || !sensor.text.empty()))
+         continue;
+
+      sensor.setState(on);
+
+      if (!stateText.empty())
+         sensor.setText(stateText);
+
+      json_t* ojData {json_object()};
+      sensor2Json(ojData, "SCN", address);
+      sensorValue2Json(ojData, "SCN", address);
+
+      char* key {};
+      asprintf(&key, "SCN:0x%02x", address);
+
+      if (jsonSensorList.contains(key))
+         json_decref(jsonSensorList[key]);
+
+      jsonSensorList[key] = ojData;
+      free(key);
+      haspPublishSensor(sensor);       // openHASP panel
+      storeIoState("SCN", address);    // for the next start (loadIoStates())
+      changed = true;
+   }
+
+   if (changed)
+      pushDataUpdate("update", 0L);
+
+   return done;
 }
 
 //***************************************************************************
@@ -614,7 +782,7 @@ int HomeCtl::sceneStart(uint address)
 // Finish / Stop
 //***************************************************************************
 
-void HomeCtl::sceneFinish(uint address, const std::string& text, const char* result, int step)
+void HomeCtl::sceneFinish(uint address, const std::string& text, const char* result, int step, const std::string& message)
 {
    auto it {sceneRuns.find(address)};
 
@@ -625,8 +793,16 @@ void HomeCtl::sceneFinish(uint address, const std::string& text, const char* res
    json_decref(it->second.steps);
    sceneRuns.erase(it);
 
-   tell(eloAlways, "Scene: '%s' (SCN:0x%02x) %s", sensors["SCN"][address].title.c_str(), address, text.c_str());
-   sceneStatus(address, false, text, step, result);
+   tell(eloAlways, "Scene: '%s' (SCN:0x%02x) %s", sensors["SCN"][address].title.c_str(), address,
+        message.empty() ? text.c_str() : message.c_str());
+
+   // with a condition 'state' a regular end shows the state ('gestartet' / 'gestoppt') instead of 'fertig' / 'beendet'
+
+   std::string stateText {sceneStateText(address)};
+   bool regular {!strcmp(result, "ok") || !strcmp(result, "stopped")};
+
+   sceneStatus(address, false, regular && !stateText.empty() ? stateText : text, step, result,
+               message.empty() ? text : message);
 }
 
 int HomeCtl::sceneStop(uint address, const char* text)
@@ -688,6 +864,7 @@ void HomeCtl::sceneRunSteps(uint address)
       std::string what {getStringFromJson(step, "do", "")};
       int stepNo {(int)run.index + 1};
       std::string progress {"Schritt " + std::to_string(run.index+1) + "/" + std::to_string(count) + ": "};
+      std::string pos {std::to_string(run.index+1) + "/" + std::to_string(count)};    // short for the widget
 
       // condition of the step
 
@@ -712,7 +889,7 @@ void HomeCtl::sceneRunSteps(uint address)
 
             if (!getBoolFromJson(step, "continue", false))
             {
-               sceneFinish(address, "Fehler bei " + progress + error, "error", stepNo);
+               sceneFinish(address, "Fehler " + pos, "error", stepNo, "Fehler bei " + progress + error);
                return;
             }
 
@@ -730,7 +907,7 @@ void HomeCtl::sceneRunSteps(uint address)
          if (sec > 0)
          {
             run.nextMs = now + (uint64_t)(sec * 1000);
-            sceneStatus(address, true, progress + sceneDescribe(step), stepNo);
+            sceneStatus(address, true, pos + " " + sceneDescribe(step, true), stepNo, nullptr, progress + sceneDescribe(step));
             return;
          }
       }
@@ -746,7 +923,7 @@ void HomeCtl::sceneRunSteps(uint address)
          if (!run.waitSince)
          {
             run.waitSince = now;
-            sceneStatus(address, true, progress + sceneDescribe(step), stepNo);
+            sceneStatus(address, true, pos + " " + sceneDescribe(step, true), stepNo, nullptr, progress + sceneDescribe(step));
          }
 
          double timeout {getDoubleFromJson(step, "timeout", 30)};
@@ -758,7 +935,7 @@ void HomeCtl::sceneRunSteps(uint address)
 
             if (!getBoolFromJson(step, "continue", false))
             {
-               sceneFinish(address, "Timeout bei " + progress + sceneDescribe(step), "timeout", stepNo);
+               sceneFinish(address, "Timeout " + pos, "timeout", stepNo, "Timeout bei " + progress + sceneDescribe(step));
                return;
             }
 
@@ -793,7 +970,7 @@ void HomeCtl::sceneRunSteps(uint address)
 
             if (!getBoolFromJson(step, "continue", false))
             {
-               sceneFinish(address, "Fehler bei " + progress + error, "error", stepNo);
+               sceneFinish(address, "Fehler " + pos, "error", stepNo, "Fehler bei " + progress + error);
                return;
             }
 
@@ -815,7 +992,7 @@ void HomeCtl::sceneRunSteps(uint address)
       }
       else if (what == "stop")
       {
-         sceneFinish(address, "beendet bei Schritt " + std::to_string(run.index+1), "stopped", stepNo);
+         sceneFinish(address, "beendet", "stopped", stepNo, "beendet bei Schritt " + std::to_string(run.index+1));
          return;
       }
       else if (what == "goto")
@@ -826,7 +1003,7 @@ void HomeCtl::sceneRunSteps(uint address)
 
          if (target == na || target <= stepNo || target > (int)count)
          {
-            sceneFinish(address, "Fehler bei " + progress + "ungültiges Sprungziel (nur ein späterer Schritt)", "error", stepNo);
+            sceneFinish(address, "Fehler " + pos, "error", stepNo, "Fehler bei " + progress + "ungültiges Sprungziel (nur ein späterer Schritt)");
             return;
          }
 
@@ -843,7 +1020,7 @@ void HomeCtl::sceneRunSteps(uint address)
 
          if (other == na)
          {
-            sceneFinish(address, "Fehler bei " + progress + "Szene ohne 'id'", "error", stepNo);
+            sceneFinish(address, "Fehler " + pos, "error", stepNo, "Fehler bei " + progress + "Szene ohne 'id'");
             return;
          }
 
@@ -851,7 +1028,7 @@ void HomeCtl::sceneRunSteps(uint address)
          {
             if (mode == "stop")        // stops itself
             {
-               sceneFinish(address, "beendet bei Schritt " + std::to_string(run.index), "stopped", stepNo);
+               sceneFinish(address, "beendet", "stopped", stepNo, "beendet bei Schritt " + std::to_string(run.index));
                return;
             }
 
@@ -864,7 +1041,7 @@ void HomeCtl::sceneRunSteps(uint address)
       }
       else
       {
-         sceneFinish(address, "Fehler bei " + progress + "unbekannter Schritt '" + what + "'", "error", stepNo);
+         sceneFinish(address, "Fehler " + pos, "error", stepNo, "Fehler bei " + progress + "unbekannter Schritt '" + what + "'");
          return;
       }
    }
@@ -876,6 +1053,8 @@ void HomeCtl::sceneRunSteps(uint address)
 
 int HomeCtl::sceneProcess()
 {
+   sceneStateCheck();
+
    if (sceneRuns.empty())
       return done;
 

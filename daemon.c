@@ -936,8 +936,13 @@ int HomeCtl::initSensorByFact(const myString& type, uint address)
    if (type == "GPIO" || isLight(type) || type == "SCN" || type == "HASP")
       sensors[type][address].kind = "status";
 
-   if (type == "SCN" && !sensors[type][address].valid())
-      sensors[type][address].setState(false);          // idle (the running scenes are not restored)
+   if (type == "SCN")
+   {
+      sceneStateLoad(address, fact->getValue("SETTINGS")->isEmpty() ? "" : fact->getStrValue("SETTINGS"));
+
+      if (!sensors[type][address].valid())
+         sensors[type][address].setState(false);       // idle (the running scenes are not restored), sceneStateCheck() follows
+   }
 
    if (sensors[type][address].unit == "txt")
       sensors[type][address].kind = "text";
@@ -2708,6 +2713,8 @@ int HomeCtl::readConfiguration(bool initial)
    getConfigItem("addrsDashboard", addrs, "");
    addrsDashboard = split(addrs, ',');
 
+   vdrUpdateProxy();      // VDRs reachable by the proxy of the WEBIF (vdrproxy.c)
+
    getConfigItem("mail", sendMails, no);
    getConfigItem("mailScript", mailScript);
    getConfigItem("stateMailTo", stateMailTo);
@@ -2867,7 +2874,6 @@ int HomeCtl::readConfiguration(bool initial)
 
    getConfigItem("lmcHost", lmcHost, "");
    getConfigItem("lmcPort", lmcPort, 9090);
-   getConfigItem("lmcPlayerMac", lmcPlayerMac, "");
 
    // Home Automation MQTT
 
@@ -7124,8 +7130,21 @@ int HomeCtl::loadIoStates()
       if (!sensors[type][address].active)
          continue;
 
-      if (sensors[type][address].impulse || !(sensors[type][address].outputModes & ooUser))
+      // scenes with a condition 'state': state and text of the last exit until the sensors of the condition
+      //   deliver data again (sceneStateCheck()), the running scenes are not restored
+
+      bool sceneWithState {type == "SCN" && sceneStateConds.contains(address)};
+
+      if (!sceneWithState && (sensors[type][address].impulse || !(sensors[type][address].outputModes & ooUser)))
          continue;
+
+      if (sceneWithState)
+      {
+         sensors[type][address].setState(state);
+         sensors[type][address].setText(state ? "gestartet" : "gestoppt");
+         tell(eloDetail, "Info: State of scene 'SCN:0x%02x' recovered to '%s'", address, state ? "on" : "off");
+         continue;
+      }
 
       tell(eloDebug2, "Debug2: Recover IO state of '%s:0x%x' to '%s', mode to (%ld)",
            type.c_str(), address, state ? "true" : "false", tableIoStates->getIntValue("MODE"));

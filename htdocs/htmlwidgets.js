@@ -34,6 +34,11 @@
  *    data-set="SAMTV:0x04" data-value="Netflix"  choice of a sensor with 'choices' (not a number)
  *    data-chart="W1:0x01"                chart dialog of the sensor
  *    data-forecast="WEA:0x01"            weather forecast dialog (the JSON of the sensor, OpenWeatherMap)
+ *    data-confirm                        the action (toggle / set) only by a second click within 2 seconds,
+ *                                        the first one sets the class 'armed' (e.g. a glow in the CSS);
+ *                                        data-confirm="0" or "false" = without confirmation, so it can depend
+ *                                        on the state: data-confirm="{{p.power.state ? 1 : 0}}" (confirm switching off)
+ *    the device vibrates briefly at an action (toggle / set, see htmlWidgetHaptic())
  *  Pale display (stale sensor, e.g. device offline):
  *    the whole widget if all of its sensors are invalid (automatic)
  *    data-valid="W1:0x01"                the element if this sensor is invalid
@@ -46,6 +51,8 @@ var htmlWidgetDeps = {};              // the sensors of the HTML widgets on the 
 var htmlWidgetSelected = null;        // id of the snippet in the editor, 'new' for a new one
 var htmlWidgetKnownIds = [];          // ids before storing a new snippet (to select it afterwards)
 var htmlWidgetEditors = {};           // CodeMirror of the fields code, css and parameters { "<textarea id>": editor }
+
+const htmlWidgetConfirmTime = 2000;  // [ms] time for the second click of data-confirm
 
 const htmlWidgetKeyRegex = /^([A-Za-z0-9_]+):(0x[0-9a-fA-F]+|[0-9]+)$/;
 
@@ -511,6 +518,7 @@ function htmlWidgetContent($content, snippetId, widgetParams, wid)
       $content.data('html', result.html);
       $content.data('params', result.params);
       $content.html(result.html);
+      htmlWidgetConfirmMark($content);
    }
 
    $content.data('usesTime', result.usesTime);
@@ -573,6 +581,87 @@ setInterval(function() {
    }
 }, 30 * 1000);
 
+// short haptic feedback: navigator.vibrate() (Android), iOS has none -> the haptic of the
+//   switch control of Safari (<input type="checkbox" switch>, iOS 18), toggled by its label;
+//   unofficial, works only within a user action (click); 12/2026 without effect on the
+//   current iOS (even a tap on a visible switch gives no haptic), kept in case it comes back
+
+function htmlWidgetHaptic()
+{
+   if (navigator.vibrate) {
+      navigator.vibrate(30);
+      return;
+   }
+
+   if (!/iPhone|iPad|iPod/.test(navigator.userAgent) &&
+       !(navigator.platform == 'MacIntel' && navigator.maxTouchPoints > 1))   // iPadOS reports a Mac
+      return;
+
+   let label = document.getElementById('htmlWidgetHaptic');
+
+   if (!label) {
+      label = $('<label></label>').attr('id', 'htmlWidgetHaptic').attr('aria-hidden', 'true')
+         .css({ 'position': 'fixed', 'left': '-100px', 'top': '0', 'opacity': '0', 'pointer-events': 'none' })
+         .append($('<input>').attr({ 'type': 'checkbox', 'switch': '', 'tabindex': '-1' }))
+         .appendTo('body')[0];
+   }
+
+   label.click();
+}
+
+// data-confirm: the armed action of the content { sig, until, timer }, kept in the content
+//   (not in the element) to survive the re-rendering by a changed sensor
+
+function htmlWidgetActionSig($el)
+{
+   return $el.is('[data-toggle]') ? 'toggle:' + $el.attr('data-toggle')
+      : 'set:' + $el.attr('data-set') + '=' + ($el.attr('data-value') || '');
+}
+
+function htmlWidgetNeedsConfirm($el)
+{
+   if (!$el.is('[data-confirm]') || !$el.is('[data-toggle], [data-set]'))
+      return false;
+
+   let value = ($el.attr('data-confirm') || '').trim().toLowerCase();
+   return value != '0' && value != 'false';
+}
+
+function htmlWidgetConfirmMark($content)
+{
+   let armed = $content.data('armed');
+   let valid = armed && armed.until > Date.now();
+
+   $content.find('[data-confirm]').each(function() {
+      let $el = $(this);
+      $el.toggleClass('armed', !!valid && htmlWidgetNeedsConfirm($el) && htmlWidgetActionSig($el) == armed.sig);
+   });
+}
+
+function htmlWidgetConfirm($content, $el)
+{
+   let armed = $content.data('armed');
+   let sig = htmlWidgetActionSig($el);
+
+   if (armed) {
+      clearTimeout(armed.timer);
+      $content.removeData('armed');
+      if (armed.sig == sig && armed.until > Date.now()) {
+         htmlWidgetConfirmMark($content);
+         return true;                       // second click -> do it
+      }
+   }
+
+   $content.data('armed', { 'sig': sig, 'until': Date.now() + htmlWidgetConfirmTime,
+                            'timer': setTimeout(function() {
+                               $content.removeData('armed');
+                               htmlWidgetConfirmMark($content);
+                            }, htmlWidgetConfirmTime) });
+   htmlWidgetConfirmMark($content);
+
+   return false;
+}
+
 // actions of the content (delegated, survive re-rendering)
 
 function htmlWidgetActions($content)
@@ -586,6 +675,12 @@ function htmlWidgetActions($content)
 
       let params = $content.data('params') || {};
       let $el = $(this);
+
+      if ($el.is('[data-toggle], [data-set]')) {
+         htmlWidgetHaptic();
+         if (htmlWidgetNeedsConfirm($el) && !htmlWidgetConfirm($content, $el))
+            return;                         // armed, waiting for the second click
+      }
 
       if ($el.is('[data-toggle]')) {
          let key = htmlWidgetKeyOf($el.attr('data-toggle'), params);
@@ -971,7 +1066,9 @@ async function initHtmlWidgetsPage()
                      '<code>{{p.motion.changed|ago}}</code> \'vor 3 min\', <code>|since</code> \'seit 3 min\' (Felder age / changed: Sekunden seit Update / Änderung)<br>' +
                      '<b>Aktionen:</b> <code>data-toggle="DZL:0x03"</code> schalten, <code>data-set="HMB:0x02" data-value="0"</code> Helligkeit / Position, ' +
                      '<code>data-set="SAMTV:0x04" data-value="Netflix"</code> Auswahl (Text), ' +
-                     '<code>data-chart="W1:0x01"</code> Chart, <code>data-forecast="WEA:0x01"</code> Wettervorhersage, statt des Keys auch <code>p.&lt;name&gt;</code><br>' +
+                     '<code>data-chart="W1:0x01"</code> Chart, <code>data-forecast="WEA:0x01"</code> Wettervorhersage, statt des Keys auch <code>p.&lt;name&gt;</code>, ' +
+                     '<code>data-confirm</code> erst der zweite Klick innerhalb 2 s schaltet (der erste setzt die Klasse <code>armed</code>), ' +
+                     '<code>data-confirm="{{p.power.state ? 1 : 0}}"</code> nur beim Ausschalten (<code>0</code> = ohne)<br>' +
                      '<b>Blass:</b> das Widget, wenn alle seine Sensoren ungültig sind (z. B. Gerät offline), ' +
                      'ein Element mit <code>data-valid="p.temp"</code>, wenn dieser Sensor ungültig ist<br>' +
                      'Die Parameter sind die Vorgaben, im Widget-Setup des Dashboards je Widget überschreibbar ' +

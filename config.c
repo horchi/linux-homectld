@@ -166,5 +166,5 @@ std::list<HomeCtl::ConfigItemDef> HomeCtl::configuration
 
    { "lmcHost",                   ctString,  "",                   "N", false, "Logitech Media Server", "LMC Host", "", "doc/configuration.md#logitech-media-server" },
    { "lmcPort",                   ctInteger, "9090",               "N", false, "Logitech Media Server", "LMC Port", "", "doc/configuration.md#logitech-media-server" },
-   { "lmcPlayerMac",              ctString,  "",                   "N", false, "Logitech Media Server", "MAC of LMC Player ", "", "doc/configuration.md#logitech-media-server" },
+   { "lmcPlayerMac",              ctString,  "",                   "N", true,  "Logitech Media Server", "", "" },
 };

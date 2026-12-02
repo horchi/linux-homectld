@@ -42,6 +42,9 @@ cMyMutex cWebSock::clientsMutex;
 char* cWebSock::httpPath {};
 std::string cWebSock::lmsBaseUrl;
 cMyMutex cWebSock::lmsMutex;
+std::map<std::string,std::string> cWebSock::vdrUrls;
+std::set<std::string> cWebSock::proxyTokens;
+cMyMutex cWebSock::vdrMutex;
 
 cWebInterface* cWebSock::singleton {};
 
@@ -97,7 +100,17 @@ int cWebSock::init(int aPort, int aTimeout, const char* confDir, bool ssl)
    protocols[1].user = nullptr;
    protocols[1].tx_packet_size = 0;
 
-   protocols[2] = LWS_PROTOCOL_LIST_TERM;
+   // websocket of the VDR remote (vdr.js), tunneled to osd2web of the VDR (vdrproxy.c)
+
+   protocols[2].name = "osd2vdr";
+   protocols[2].callback = callbackVdr;
+   protocols[2].per_session_data_size = sizeof(VdrSession);
+   protocols[2].rx_buffer_size = 0;
+   protocols[2].id = 0;
+   protocols[2].user = nullptr;
+   protocols[2].tx_packet_size = 0;
+
+   protocols[3] = LWS_PROTOCOL_LIST_TERM;
 
    // setup websocket context info
 
@@ -341,6 +354,11 @@ int cWebSock::callbackHttp(lws* wsi, lws_callback_reasons reason, void* user, vo
          if (strncmp(url, "/lmsimage/", strlen("/lmsimage/")) == 0)
             return serveLmsImage(wsi, url + strlen("/lmsimage/")) == success ? 0 : -1;
 
+         // channel logos of osd2web (VDR remote), same reason (vdrproxy.c)
+
+         if (strcmp(url, "/osd2web/data/channellogo") == 0)
+            return serveVdrLogo(wsi) == success ? 0 : -1;
+
          // security, force httpPath path to inhibit access to the whole filesystem
 
          char* file {};
@@ -562,10 +580,27 @@ int cWebSock::serveLmsImage(lws* wsi, const char* hexPath)
 
    lmsCurl.exit();
 
-   // mime type by the magic bytes, anything else than an image isn't passed through
+   int status = serveImageData(wsi, data.memory, size, false, url.c_str());
 
-   const unsigned char* m {(const unsigned char*)data.memory};
+   if (status == success)
+      tell(eloWebSock, "-> HTTP LMS image '%s' served (%d bytes)", url.c_str(), size);
+
+   return status;
+}
+
+//***************************************************************************
+// Serve Image Data (of a proxied image)
+//   only image data is passed through, the mime type by the magic bytes,
+//   SVG only if allowed (channel logos of osd2web)
+//***************************************************************************
+
+int cWebSock::serveImageData(lws* wsi, const char* data, int size, bool allowSvg, const char* what)
+{
+   const unsigned char* m {(const unsigned char*)data};
    const char* mime {};
+
+   if (!data || size < 4)
+      return lws_return_http_status(wsi, HTTP_STATUS_NOT_FOUND, nullptr) ? fail : success;
 
    if (m[0] == 0xff && m[1] == 0xd8)
       mime = "image/jpeg";
@@ -575,20 +610,27 @@ int cWebSock::serveLmsImage(lws* wsi, const char* hexPath)
       mime = "image/gif";
    else if (size >= 12 && memcmp(m, "RIFF", 4) == 0 && memcmp(m+8, "WEBP", 4) == 0)
       mime = "image/webp";
+   else if (allowSvg)
+   {
+      std::string head(data, std::min(size, 1024));
+
+      if (head.find("<svg") != std::string::npos)
+         mime = "image/svg+xml";
+   }
 
    if (!mime)
    {
-      tell(eloAlways, "HTTP: LMS answered '%s' with non image data, ignoring", url.c_str());
+      tell(eloAlways, "HTTP: '%s' answered with non image data, ignoring", what);
       return lws_return_http_status(wsi, HTTP_STATUS_NOT_FOUND, nullptr) ? fail : success;
    }
 
    // serve it via a temporary file, lws then sends it in chunks as for any other
    //   file. The file is opened by lws_serve_http_file() and can be removed directly after
 
-   char tmpFile[] {"/tmp/homectld-lmsimage-XXXXXX"};
+   char tmpFile[] {"/tmp/homectld-image-XXXXXX"};
    int fd {mkstemp(tmpFile)};
 
-   if (fd < 0 || write(fd, data.memory, size) != size)
+   if (fd < 0 || write(fd, data, size) != size)
    {
       tell(eloAlways, "Error: Can't write temporary file '%s'; %s", tmpFile, strerror(errno));
 
@@ -618,16 +660,24 @@ int cWebSock::serveLmsImage(lws* wsi, const char* hexPath)
       return fail;
    }
 
+   // a SVG may contain scripts, they would run if the image is opened directly
+
+   if (strcmp(mime, "image/svg+xml") == 0
+       && lws_add_http_header_by_name(wsi, (const unsigned char*)"content-security-policy:",
+                                      (const unsigned char*)"script-src 'none'", 17, &p, end) != 0)
+   {
+      unlink(tmpFile);
+      return fail;
+   }
+
    int res = lws_serve_http_file(wsi, tmpFile, mime, (const char*)start, lws_ptr_diff(p, start));
    unlink(tmpFile);
 
    if (res < 0)
    {
-      tell(eloAlways, "HTTP: Failed to serve LMS image '%s' (%d)", url.c_str(), res);
+      tell(eloAlways, "HTTP: Failed to serve image '%s' (%d)", what, res);
       return fail;
    }
-
-   tell(eloWebSock, "-> HTTP LMS image '%s' served (%d bytes, %s)", url.c_str(), size, mime);
 
    return success;
 }

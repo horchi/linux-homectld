@@ -630,6 +630,7 @@ class HomeCtl : public cWebInterface, public Service
       int performLmcAction(json_t* oObject, long client);
       int performVdrWakeup(json_t* obj, long client);
       int vdrLearnMacs(std::string& info);
+      int vdrUpdateProxy();
       virtual int performCommand(json_t* obj, long client);
       virtual const char* getTextImage(const char* key, const char* text) { return nullptr; }
 
@@ -699,7 +700,9 @@ class HomeCtl : public cWebInterface, public Service
          int innerX {0};           // Balance: fill area inside the trough (x, width) and the x of zero
          int innerW {0};
          int zeroX {0};
-         int spinnerId {0};        // Symbol: activity ring (spinner) around the symbol, visible while 'on'
+         int spinnerId {0};        // Symbol: activity ring (spinner) around the symbol, visible while 'on' (option 'spin') resp. 'working'
+         bool spin {false};        // Symbol: option 'spin' - the ring turns while 'on', without it only while 'working' (scene, script)
+         bool showText {false};    // SymbolValue: widget Symbol-Text, the label shows the text of the sensor (e.g. progress of a scene)
          int patchId {0};          // Balance: square patch covering the rounding of the fill at zero
          int fillRadius {0};
          bool invert {false};      // Balance: mirror the direction (positive values to the left)
@@ -778,6 +781,7 @@ class HomeCtl : public cWebInterface, public Service
       static HaspWidgetType haspTypeOfDashboardType(int dashboardWidgetType);
       int haspLoadMdiCodepoints();
       int haspPublishSensor(const SensorData& sensor);      // value/state of one sensor -> panel
+      bool haspControllable(const std::string& type, uint address);   // touch on the symbol switches the sensor
       int haspDispatchState(const char* topic, const char* message);   // touch events of the panel -> homectld
       int haspPublishAllValues();                            // all sensors on the panel
       void haspPublishWeather(const HaspObjRef& ref, const SensorData& sensor);   // card 'Weather'
@@ -982,6 +986,8 @@ class HomeCtl : public cWebInterface, public Service
 
       std::map<uint,SceneRun> sceneRuns;   // running scenes by address
       std::map<uint,SceneInfo> sceneInfo;
+      std::map<uint,json_t*> sceneStateConds;   // optional condition 'state' of the scenes (owned), the state follows it
+      uint64_t sceneStateNextMs {0};
 
       bool sceneRunning(uint address);
       int sceneStart(uint address);
@@ -989,10 +995,16 @@ class HomeCtl : public cWebInterface, public Service
       int sceneToggle(uint address, int state = na);
       int sceneProcess();
       void sceneRunSteps(uint address);
-      void sceneFinish(uint address, const std::string& text, const char* result = "ok", int step = 0);
-      void sceneStatus(uint address, bool running, const std::string& text, int step = 0, const char* result = nullptr);
-      std::string sceneDescribe(json_t* step);
+      void sceneFinish(uint address, const std::string& text, const char* result = "ok", int step = 0, const std::string& message = "");
+      void sceneStatus(uint address, bool running, const std::string& text, int step = 0, const char* result = nullptr,
+                       const std::string& message = "");   // text: short for the widget, message: long for the setup dialog
+      std::string sceneDescribe(json_t* step, bool brief = false);
       bool sceneCondition(json_t* cond);
+      void sceneStateLoad(uint address, const char* settings);
+      bool sceneState(uint address);
+      std::string sceneStateText(uint address);
+      bool sceneStateKnown(uint address);
+      int sceneStateCheck();
       int sceneSet(json_t* step, std::string& error);
       static bool sceneShellAllowed(const std::string& program, std::string& error);
       int lightRuleDim(const char* key, const std::vector<std::string>& targets, int transition);
@@ -1106,6 +1118,7 @@ class HomeCtl : public cWebInterface, public Service
 
       int lmcInit(bool force = false);
       int lmcExit();
+      int lmcSelectPlayer();
       int lmcUpdates(long client = 0);
       int performLmcUpdates();
 

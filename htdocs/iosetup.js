@@ -262,6 +262,9 @@ function showTable(section)
 
    activeSection = section;
 
+   // a filter hiding more than the unused sensors is marked (orange)
+   $('#filterSensorSetup').toggleClass('ioFilterSet', filterMode != 'used' && filterMode != 'all');
+
    if (activeSection)
       localStorage.setItem(storagePrefix + 'activeIoSection', activeSection);
 
@@ -1461,6 +1464,7 @@ function createRuleBlock(rule, targetOptions, lastButton)
       .append(row('Übergang [s]', num('rule-transition', rule.transition, 'leer = Standard')))
       .append(row('Aus nach [s]', num('rule-offafter', rule.offAfter, 'leer = kein Timer; jede weitere Bewegung / Tastendruck startet ihn neu; bei Bewegung zählt er ab dem Ende der Bewegung (Folgen ohne Angabe: 30 s)')).addClass('rule-not-dim'))
       .append(row('Nur im Zeitfenster', $condOn, $condLabel, $condSides).addClass('rule-not-dim'))
+      .append(row('Nur an den Tagen', $('<div></div>').addClass('do-timer-sides').append(createDateSide(rule))).addClass('rule-not-dim'))
       .append($('<div></div>').addClass('rule-for-dim do-timer-resolved')
               .text('Halten dimmt, Loslassen stoppt: aus -> an und heller, sonst ab 50 % dunkler, darunter heller; ' +
                     'erneut halten innerhalb von 5 s dimmt in die andere Richtung'))
@@ -1508,6 +1512,16 @@ function collectRuleBlocks($container)
          };
          rule.condition = { 'start': side('timer-start'), 'startOffset': parseInt($b.find('.timer-start-offset').val()) || 0,
                             'end': side('timer-end'), 'endOffset': parseInt($b.find('.timer-end-offset').val()) || 0 };
+      }
+
+      if (rule.action != 'dim') {
+         let dateFrom = dateSideValue($b, 'timer-date-from');
+         let dateTo = dateSideValue($b, 'timer-date-to');
+
+         if (dateFrom && dateTo) {         // both or none
+            rule.dateFrom = dateFrom;
+            rule.dateTo = dateTo;
+         }
       }
 
       if (rule.targets.length)
@@ -1929,7 +1943,8 @@ async function sensorCvSetup(type, address)
 
 //***************************************************************************
 // Scene Setup (sensor type 'SCN', the steps are performed by the daemon, scenes.c)
-//   settings: { "steps": [ { "do": "set|wait|waitfor|stop|goto|scene|shell", ..., "if": { key, op, value } } ] }
+//   settings: { "steps": [ { "do": "set|wait|waitfor|stop|goto|scene|shell", ..., "if": { key, op, value } } ],
+//               "state": { key, op, value } }     optional, the state of the scene (symbol) follows the condition
 //***************************************************************************
 
 const scnStepTypes = { 'set': 'Setzen', 'wait': 'Warten', 'waitfor': 'Warten bis', 'stop': 'Beenden', 'goto': 'Springe zu', 'scene': 'Szene', 'shell': 'Befehl' };
@@ -1975,7 +1990,7 @@ function scnTitle(key)
 
 // value of a step / condition: toggle (set only), on, off or a value (number, text; a choice if the sensor has choices)
 
-function scnValueEditor(obj, field, key, allowToggle)
+function scnValueEditor(obj, field, key, allowToggle, render = scnRender)
 {
    let fact = valueFacts[key];
    let choices = fact && fact.choices ? fact.choices.split(',').map(s => s.trim()).filter(s => s != '') : [];
@@ -2002,7 +2017,7 @@ function scnValueEditor(obj, field, key, allowToggle)
          obj[field] = false;
       else
          obj[field] = choices.length ? choices[0] : '';
-      scnRender();
+      render();
    }));
 
    if (mode == 'value') {
@@ -2031,18 +2046,19 @@ function scnValueEditor(obj, field, key, allowToggle)
 
 // condition: sensor, operator, value
 
-function scnCondEditor(cond, self)
+function scnCondEditor(cond, self, render = scnRender)
 {
    let span = $('<span></span>').addClass('scnCond');
 
-   span.append(scnSensorSelect(cond.key, function(k) { cond.key = k; scnRender(); }, self));
+   span.append(scnSensorSelect(cond.key, function(k) { cond.key = k; render(); }, self));
    span.append(scnSelect(scnOps.map(o => [o, o]), cond.op || '==', function(o) { cond.op = o; }));
-   span.append(scnValueEditor(cond, 'value', cond.key, false));
+   span.append(scnValueEditor(cond, 'value', cond.key, false, render));
 
    return span;
 }
 
 var scnModel = [];          // the steps in the dialog
+var scnState = null;        // condition for the state of the scene (symbol on / off), null = state while running
 var scnSelf = '';           // key of the scene
 var scnJsonMode = false;
 
@@ -2092,8 +2108,25 @@ function scnIconButton(icon, title, action, disabled)
       .on('click', action);
 }
 
+function scnRenderState()
+{
+   let div = $('#scnStateCond').empty();
+
+   div.append(scnSwitch('scnStateOn', !!scnState, 'Zustand (Symbol an) wenn', function(on) {
+      scnState = on ? { 'key': '', 'op': '==', 'value': true } : null;
+      scnRenderState();
+   }));
+
+   if (scnState)
+      div.append(scnCondEditor(scnState, scnSelf, scnRenderState));
+   else
+      div.append($('<span></span>').addClass('scnNote').text('sonst: an solange die Szene läuft'));
+}
+
 function scnRender()
 {
+   scnRenderState();
+
    let list = $('#scnSteps').empty();
 
    if (!scnModel.length)
@@ -2247,7 +2280,7 @@ function scnUpdate()
    }
 
    let info = sensor.scene;
-   let text = sensor.text || '';
+   let text = info.message != null ? info.message : (sensor.text || '');   // long text, the widget gets a short one
 
    function mark(n, cls, message) {
       let row = rows.eq(n - 1);
@@ -2323,16 +2356,19 @@ function sensorScnSetup(type, address)
    scnJsonMode = false;
    scnSince = (allSensors[key] && allSensors[key].last) || 0;
    scnModel = JSON.parse(JSON.stringify((valueFacts[key].settings && valueFacts[key].settings.steps) || []));
+   scnState = valueFacts[key].settings && valueFacts[key].settings.state ? JSON.parse(JSON.stringify(valueFacts[key].settings.state)) : null;
 
    $(form).append($('<div></div>')
                   .addClass('scnDialog')
                   .append($('<div></div>').attr('id', 'scnStatus').addClass('scnStatus'))
+                  .append($('<div></div>').attr('id', 'scnStateCond').addClass('scnOptions scnStateCond rounded-border'))
                   .append($('<div></div>').attr('id', 'scnSteps'))
                   .append($('<textarea></textarea>').attr('id', 'scnJson').addClass('rounded-border inputSetting hidden')
                           .attr('spellcheck', false))
                   .append($('<div></div>').addClass('scnHelp')
                           .text('Ein Klick auf das Symbol startet die Szene, ein Klick auf eine laufende Szene bricht sie ab. ' +
-                                '"Warten bis" prüft den Sensor laufend bis die Bedingung stimmt.')));
+                                '"Warten bis" prüft den Sensor laufend bis die Bedingung stimmt. ' +
+                                'Mit "Zustand" folgt das Symbol (an / aus) der Bedingung, z.B. Fernseher an.')));
 
    var title = valueFacts[key].usrtitle != '' ? valueFacts[key].usrtitle : valueFacts[key].title;
 
@@ -2345,10 +2381,20 @@ function sensorScnSetup(type, address)
       if (steps == null)
          return false;
 
+      if (scnState && !scnState.key) {
+         showInfoDialog({ 'status': -1, 'message': 'Zustand: kein Sensor gewählt' });
+         return false;
+      }
+
+      let settings = { 'steps': steps };
+
+      if (scnState)
+         settings.state = scnState;
+
       socket.send({ "event" : "storesensorsetup", "object" : {
          'type':    calSensorType,
          'address': calSensorAddress,
-         'settings': { 'steps': steps }
+         'settings': settings
       }});
 
       if (thenStart)
@@ -2397,6 +2443,7 @@ function sensorScnSetup(type, address)
       },
       close: function() {
          scnModel = [];
+         scnState = null;
          scnSelf = '';
          scnJsonMode = false;
          calSensorType = '';

@@ -2085,6 +2085,12 @@ int HomeCtl::haspBuildWidget(int pageNo, int row, int col, int x, int y, int w, 
    ref.colorOn = haspColor(getStringFromJson(jOpts, "colorOn", ""), colorOn);
    ref.scaleMin = scaleMin;
    ref.scaleMax = scaleMax;
+   ref.spin = getBoolFromJson(jOpts, "spin", false);
+   ref.showText = getIntFromJson(jOpts, "widgettype", wtValue) == wtSymbolText;
+
+   // scenes and scripts show their running ('working') by the ring like the arc of the dashboard, also without 'spin'
+
+   bool working {strncmp(key, "SCN:", 4) == 0 || strncmp(key, "SC:", 3) == 0};
 
    if (strcmp(unit, "%") == 0)             // percent values: fixed range
    {
@@ -2227,7 +2233,7 @@ int HomeCtl::haspBuildWidget(int pageNo, int row, int col, int x, int y, int w, 
          // option 'spin' (Spin bei Aktivität): a spinner (arc turning once per 2 s, like the dashboard
          // symbol turning with 'mdispin') around the symbol while 'on'
 
-         bool ring {getBoolFromJson(jOpts, "spin", false)};
+         bool ring {ref.spin || working};
 
          snprintf(font, sizeof(font), "mdi_%d", std::min(size - (ring ? 28 : 16), maxGlyphSize));
 
@@ -2264,7 +2270,7 @@ int HomeCtl::haspBuildWidget(int pageNo, int row, int col, int x, int y, int w, 
       case hwtSymbolValue:
       {
          int size {std::min(ih, iw / 2)};
-         bool ring {getBoolFromJson(jOpts, "spin", false)};       // option 'Spin bei Aktivität': ring around the symbol
+         bool ring {ref.spin || working};       // option 'Spin bei Aktivität': ring around the symbol
          char font[20];
 
          snprintf(font, sizeof(font), "mdi_%d", std::min(size - (ring ? 20 : 8), maxGlyphSize));
@@ -2275,11 +2281,39 @@ int HomeCtl::haspBuildWidget(int pageNo, int row, int col, int x, int y, int w, 
             ref.spinnerId = base + 4;
          }
 
-         json_t* jSym {haspLabel(pageNo, base+2, base, ix, iy + (ih - size) / 2, size, size, ref.symbolOff.c_str(), 0, ref.colorOff.c_str(), "center")};
+         // a switchable sensor: the symbol is a button like the Symbol widget (touch toggles like on the
+         //   dashboard), no toggle button - the state shows the color resp. the symbol (haspPublishSensor())
+
+         json_t* jSym {};
+         auto keyParts = split(key, ':');
+
+         if (keyParts.size() >= 2 && haspControllable(keyParts[0], (uint)strtoul(keyParts[1].c_str(), nullptr, 0)))
+         {
+            jSym = haspObj(pageNo, base+2, "btn", base, ix, iy + (ih - size) / 2, size, size);
+            json_object_set_new(jSym, "text", json_string(ref.symbolOff.c_str()));
+            json_object_set_new(jSym, "text_color", json_string(ref.colorOff.c_str()));
+            json_object_set_new(jSym, "bg_opa", json_integer(0));
+            json_object_set_new(jSym, "bg_color02", json_string("#ffffff"));     // pressed: light circle behind the symbol
+            json_object_set_new(jSym, "bg_grad_color02", json_string("#ffffff"));
+            json_object_set_new(jSym, "bg_opa02", json_integer(40));
+            json_object_set_new(jSym, "radius", json_integer(size / 2));
+            json_object_set_new(jSym, "border_width", json_integer(0));
+            json_object_set_new(jSym, "outline_width", json_integer(0));
+            json_object_set_new(jSym, "shadow_width", json_integer(0));
+         }
+         else
+            jSym = haspLabel(pageNo, base+2, base, ix, iy + (ih - size) / 2, size, size, ref.symbolOff.c_str(), 0, ref.colorOff.c_str(), "center");
+
          json_object_set_new(jSym, "text_font", json_string(font));
          haspPublishJsonl(jSym);
 
-         haspPublishJsonl(haspLabel(pageNo, base+3, base, ix + size + 6, iy + (ih - valueFont - 6) / 2, iw - size - 6, valueFont + 6, valueText.c_str(), valueFont, colorText, "center"));
+         json_t* jValue {haspLabel(pageNo, base+3, base, ix + size + 6, iy + (ih - valueFont - 6) / 2, iw - size - 6, valueFont + 6,
+                                   ref.showText ? "" : valueText.c_str(), valueFont, colorText, "center")};
+
+         if (ref.showText)
+            json_object_set_new(jValue, "mode", json_string("dots"));    // a longer text in one line
+
+         haspPublishJsonl(jValue);
          ref.valueId = base + 3;
          break;
       }
@@ -2967,6 +3001,7 @@ int HomeCtl::haspPublishSensor(const SensorData& sensor)
 
    bool isStatus {sensor.kind == "status"};
    bool on {sensor.valid() && (isStatus ? sensor.state : sensor.value != 0.0)};   // a stale sensor (device offline) is 'off', like on the dashboard
+   bool working {sensor.working && sensor.valid()};
    std::string number {haspFormatValue(isStatus ? (double)sensor.state : sensor.value)};
    char obj[30];
 
@@ -3013,7 +3048,7 @@ int HomeCtl::haspPublishSensor(const SensorData& sensor)
             if (ref.spinnerId)
             {
                snprintf(obj, sizeof(obj), "p%db%d.hidden", ref.page, ref.spinnerId);
-               haspQueueCommand(obj, on ? "0" : "1");
+               haspQueueCommand(obj, (ref.spin && on) || working ? "0" : "1");
             }
             break;
 
@@ -3092,12 +3127,12 @@ int HomeCtl::haspPublishSensor(const SensorData& sensor)
 
          case hwtSymbolValue:
             snprintf(obj, sizeof(obj), "p%db%d.text", ref.page, ref.valueId);
-            haspQueueCommand(obj, isStatus ? std::string(on ? "An" : "Aus") : withUnit);
+            haspQueueCommand(obj, ref.showText ? sensor.text : isStatus ? std::string(on ? "An" : "Aus") : withUnit);
 
             if (ref.spinnerId)
             {
                snprintf(obj, sizeof(obj), "p%db%d.hidden", ref.page, ref.spinnerId);
-               haspQueueCommand(obj, on ? "0" : "1");
+               haspQueueCommand(obj, (ref.spin && on) || working ? "0" : "1");
             }
 
             if (isStatus)
@@ -3323,10 +3358,27 @@ int HomeCtl::haspPublishAllValues()
 }
 
 //***************************************************************************
+// HASP Controllable
+//   the sensor can be switched by a touch on its symbol (the same ways as 'toggleio' of the
+//   WEBIF): MQTT command topic, script, scene, panel display, actor (light, blind, ...), GPIO out
+//***************************************************************************
+
+bool HomeCtl::haspControllable(const std::string& type, uint address)
+{
+   if (!isEmpty(lookupCommandTopic(type.c_str(), address)))
+      return true;
+
+   if (type == "SC" || type == "SCN" || type == "HASP" || isActor(type))
+      return true;
+
+   return type == "GPIO" && sensors.count(type) && sensors[type].count(address) && sensors[type][address].fct == "out";
+}
+
+//***************************************************************************
 // Dispatch State (touch events of the panel)
 //   topic:   hasp/<hostname>/state/p<page>b<id>
 //   payload: {"event":"up","val":1}  (toggle buttons deliver the new value with 'up')
-//   Only the Symbol widgets are buttons; controllable sensors are switched like by the
+//   The symbols (Symbol, SymbolValue, SymbolText) are buttons; controllable sensors are switched like by the
 //   WEBIF (MQTT command topic or toggleIo()), for all others the button state is reverted
 //   to the sensor state.
 //***************************************************************************
@@ -3488,7 +3540,7 @@ int HomeCtl::haspDispatchState(const char* topic, const char* message)
    {
       for (const auto& ref : it.second)
       {
-         if (ref.page != page || ref.objId != id || (ref.widgetType != hwtSymbol && ref.widgetType != hwtChoice))
+         if (ref.page != page || ref.objId != id || (ref.widgetType != hwtSymbol && ref.widgetType != hwtSymbolValue && ref.widgetType != hwtChoice))
             continue;
 
          auto tuple = split(it.first, ':');
@@ -3546,16 +3598,34 @@ int HomeCtl::haspDispatchState(const char* topic, const char* message)
          // the same ways as 'toggleio' of the WEBIF (performToggleIo): sensors with a MQTT command
          // topic (e.g. KENWOOD, VICTRON, TASMOTA) are switched via the topic, the others via toggleIo()
 
-         const char* cmdTopic {lookupCommandTopic(type.c_str(), address)};
-         bool controllable {!isEmpty(cmdTopic) || type == "SC" || type == "SCN" || type == "HASP" || isActor(type) ||
-                            (type == "GPIO" && sensors.count(type) && sensors[type].count(address) && sensors[type][address].fct == "out")};
+         //   Symbol: the toggle button delivers the new state ('val'), SymbolValue / SymbolText: a plain
+         //   button without 'val' -> toggled like a click on the dashboard symbol
 
-         if (controllable && val != na)
+         const char* cmdTopic {lookupCommandTopic(type.c_str(), address)};
+
+         if (haspControllable(type, address) && (val != na || ref.widgetType == hwtSymbolValue))
          {
+            if (val == na)
+               val = !(sensors.count(type) && sensors[type].count(address) && sensors[type][address].state);
+
             tell(eloAlways, "HASP: Touch on '%s' (p%db%d) -> switch to %d%s", it.first.c_str(), page, id, val, !isEmpty(cmdTopic) ? " (command topic)" : "");
 
             if (!isEmpty(cmdTopic))
                switchCommand(type, address, "toggle", cmdTopic, val ? "1" : "0");
+            else if (type == "SCN")
+            {
+               // a scene: a touch starts it resp. aborts the running one (like a click on the dashboard), its
+               //   state can follow a condition ('state') - the button shows the state of the sensor again
+
+               toggleIo(address, type.c_str());
+
+               char attr[30];
+               snprintf(attr, sizeof(attr), "p%db%d.val", page, id);
+               haspLastSent.erase(attr);
+
+               if (sensors.count(type) && sensors[type].count(address))
+                  haspPublishSensor(sensors[type][address]);
+            }
             else
                toggleIo(address, type.c_str(), val);
          }

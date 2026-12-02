@@ -324,3 +324,11 @@ table.tableMultiCol.ioTable tbody td.iconButtons {
    background-color: var(--widgetBackground);
    border-radius: 8px;
 }
+
+/* filter of the sensor setup: 'aktive' / 'inaktive' hide sensors -> orange */
+
+#filterSensorSetup.ioFilterSet
+{
+   color: var(--orange);
+   border-color: var(--orange);
+}

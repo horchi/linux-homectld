@@ -1999,6 +1999,13 @@ function initMeter(key, widget, fact, neededScaleMax, value)
          stepWidth = Math.round(stepWidth);
    }
 
+   // too many ticks for the range (step too small) -> fall back to the automatic step width
+
+   const maxTicks = 50;
+
+   if (stepWidth > 0 && scaleRange / (Math.round(stepWidth*10) / 10) > maxTicks)
+      stepWidth = 0;
+
    if (!stepWidth) {
       let steps = 10;
       if (scaleRange <= 100)
@@ -2014,6 +2021,9 @@ function initMeter(key, widget, fact, neededScaleMax, value)
       stepWidth = 1;
 
    stepWidth = Math.round(stepWidth*10) / 10;
+
+   if (stepWidth <= 0)                  // rounding of a very small range
+      stepWidth = 0.1;
 
    if (neededScaleMax < widget.scalemax)
       neededScaleMax += stepWidth;       // if we auto scale add one step

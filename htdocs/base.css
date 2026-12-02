@@ -4613,6 +4613,17 @@ table.tableMultiCol td
     background-color: var(--neutral1);
 }
 
+.lmcSyncDialog > div
+{
+    padding: 4px 0;
+}
+
+.lmcSyncHint
+{
+    color: var(--neutral4);
+    font-size: smaller;
+}
+
 /* Playlist */
 
 .lmcPlaylist
@@ -4735,7 +4746,7 @@ table.tableMultiCol td
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 44px;
+    min-height: 44px;
     padding: 0 8px;
     border-radius: 8px;
     cursor: pointer;
@@ -4816,7 +4827,8 @@ table.tableMultiCol td
     .lmcCurrentTrack       { text-align: center; }
     .lmcMeta               { justify-content: center; }
     .lmcOptions            { justify-content: center; }
-    .lmcPlayerSelect       { width: 100%; }
+    .lmcPlayerGroup        { width: 100%; }
+    .lmcPlayerSelect       { flex: 1 1 auto; min-width: 0; }
 }
 
 /* -------------- */
@@ -6539,6 +6551,18 @@ textarea.mqttConvMessage {
    opacity: 0.4;
 }
 
+.zigbeeValueCell {
+   display: flex;
+   align-items: center;
+   gap: 6px;
+   min-width: 0;
+}
+
+.zigbeeChannelSwitch {               /* one channel (light) of the device */
+   font-size: 20px;
+   opacity: 0.8;
+}
+
 .zigbeeValue {
    white-space: nowrap;
    overflow: hidden;
@@ -6598,6 +6622,13 @@ textarea.mqttConvMessage {
     margin-top: 6px;
     font-size: smaller;
     opacity: 0.9;
+}
+
+.scnStateCond
+{
+    padding: 6px 8px;
+    margin-bottom: 8px;
+    border: 1px solid var(--borderColor, #666);
 }
 
 .scnNo

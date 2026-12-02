@@ -465,6 +465,8 @@ function lightRuleItem(rule, source) {   // title 'Bewegung → Folgen', rows Ge
       rows.push(['Zeitraum', 'von ' + timeRefText(rule.condition.start, rule.condition.startOffset)]);
       rows.push(['', 'bis ' + timeRefText(rule.condition.end, rule.condition.endOffset)]);
    }
+   if (rule.dateFrom && rule.dateTo)
+      rows.push(['Gültig', rule.dateFrom + '. – ' + rule.dateTo + '.']);
 
    return { 'title': title, 'rows': rows };
 }

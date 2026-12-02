@@ -52,6 +52,9 @@ and the checkbox per range.
 - optional brightness [%] and transition [s] (fading time)
 - optional off timer *Aus nach* [s], restarted by each event, switches off only what the rule switched on
 - optional time range (fixed or sun times), e.g. motion switches the light only at night
+- optional *Nur an den Tagen* (day and month, also over the turn of the year, e.g. 15. Nov – 6. Jan): outside the rule
+  switches nothing on, switching off still works - two rules with the complementary days switch other lights
+  e.g. at Christmas
 - *Aktiv*: unchecked the rule is switched off but stays configured (a running off timer still ends)
 
 ## Shading of the blinds

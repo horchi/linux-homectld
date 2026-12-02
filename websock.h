@@ -9,6 +9,9 @@
 #pragma once
 
 #include <queue>
+#include <deque>
+#include <set>
+#include <vector>
 #include <jansson.h>
 #include <libwebsockets.h>
 
@@ -125,8 +128,46 @@ class cWebSock : public cWebService
       static void pushOutMessage(const char* p, lws* wsi = 0);
       static void setClientType(lws* wsi, ClientType type);
       static void setLmsBaseUrl(const std::string& url);
+      static void setVdrUrls(const std::map<std::string,std::string>& urls);
+      static void setProxyToken(const std::string& token, bool allowed);
+      static void clearProxyTokens();
 
    private:
+
+      // proxy to the osd2web plugin of the VDRs (see vdrproxy.c)
+
+      struct VdrFrame
+      {
+         std::vector<unsigned char> buffer;    // LWS_PRE + payload
+         bool binary {false};
+         bool first {true};
+         bool final {true};
+      };
+
+      struct VdrTunnel
+      {
+         lws* browser {};                      // server side connection of the browser
+         lws* vdr {};                          // client connection to osd2web
+         bool vdrConnected {false};
+         bool browserBlocked {false};          // rx flow of the browser stopped (queue to the VDR full)
+         bool vdrBlocked {false};              // rx flow of osd2web stopped (queue to the browser full)
+         std::deque<VdrFrame> toVdr;
+         std::deque<VdrFrame> toBrowser;
+         std::string name;
+      };
+
+      struct VdrSession
+      {
+         VdrTunnel* tunnel {};
+      };
+
+      static int callbackVdr(lws* wsi, lws_callback_reasons reason, void* user, void* in, size_t len);
+      static int serveVdrLogo(lws* wsi);
+      static bool vdrProxyAllowed(lws* wsi, std::string& url, std::string& name);
+      static void vdrDetach(VdrTunnel* tunnel, lws* wsi);
+      static int vdrWriteFrame(lws* wsi, std::deque<VdrFrame>& queue);
+      static void vdrQueueFrame(lws* wsi, std::deque<VdrFrame>& queue, const void* in, size_t len);
+      static int serveImageData(lws* wsi, const char* data, int size, bool allowSvg, const char* what);
 
       // callback methods
 
@@ -154,7 +195,7 @@ class cWebSock : public cWebService
       int port {na};
       char* certFile {};
       char* certKeyFile {};
-      lws_protocols protocols[3];
+      lws_protocols protocols[4];
 #if defined (LWS_LIBRARY_VERSION_MAJOR) && (LWS_LIBRARY_VERSION_MAJOR >= 4)
       lws_retry_bo_t retry;
 #endif
@@ -188,4 +229,7 @@ class cWebSock : public cWebService
       static std::map<std::string, std::string> htmlTemplates;
       static std::string lmsBaseUrl;           // 'http://<lms>:9000', images of LMS are proxied (see serveLmsImage)
       static cMyMutex lmsMutex;
+      static std::map<std::string,std::string> vdrUrls;   // name -> 'host:port' of osd2web (config 'vdr')
+      static std::set<std::string> proxyTokens;           // tokens of users with control rights (VDR proxy)
+      static cMyMutex vdrMutex;
 };

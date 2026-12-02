@@ -127,7 +127,18 @@ function widgetSetup(key, hasp)
                                           .attr('id', 'scalestep')
                                           .attr('type', 'number')
                                           .attr('step', '0.1')
+                                          .attr('min', '0')
+                                          .attr('title', '0 or empty = automatic')
                                           .val(widget.scalestep)
+                                          .on('keydown', function(e) {
+                                            if (e.key === '-' || e.keyCode === 189 || e.keyCode === 109)
+                                              e.preventDefault();
+                                          })
+                                          .on('change', function() {
+                                            let v = parseFloat(this.value);
+                                            if (!isNaN(v) && v < 0)
+                                              this.value = 0;
+                                          })
                                          )))
 
                   .append($('<div></div>')
@@ -166,7 +177,17 @@ function widgetSetup(key, hasp)
                                           .attr('id', 'barwidth')
                                           .attr('type', 'number')
                                           .attr('step', '1')
+                                          .attr('min', '1')
                                           .val(widget.barwidth)
+                                          .on('keydown', function(e) {
+                                            if (e.key === '-' || e.keyCode === 189 || e.keyCode === 109)
+                                              e.preventDefault();
+                                          })
+                                          .on('input change', function() {
+                                            let v = parseInt(this.value, 10);
+                                            if (!isNaN(v) && v < 1)
+                                              this.value = 1;
+                                          })
                                          )))
 
                   .append($('<div></div>')
@@ -521,8 +542,8 @@ function widgetSetup(key, hasp)
       $("#divSymbolOn").css("display", [6].includes(wType) ? 'flex' : 'none');
       $("#divSymbol").css("display", [0,9,12,15].includes(wType) ? 'flex' : 'none');
       $("#divSymbolOn").css("display", [0,9,12].includes(wType) ? 'flex' : 'none');
-      $("#divImgon").css("display", ([0,9].includes(wType) && $('#symbol').val() == '') ? 'flex' : 'none');
-      $("#divImgoff").css("display", ([0,9].includes(wType) && $('#symbol').val() == '') ? 'flex' : 'none');
+      $("#divImgon").css("display", ([0,9,12].includes(wType) && $('#symbol').val() == '') ? 'flex' : 'none');
+      $("#divImgoff").css("display", ([0,9,12].includes(wType) && $('#symbol').val() == '') ? 'flex' : 'none');
       $("#divPeak").css("display", [1,3,4,5,6,13].includes(wType) ? 'flex' : 'none');
       $("#divPeakMin").css("display", [1,3,4,5,6,13].includes(wType) ? 'flex' : 'none');
       $("#divShowValue").css("display", [5,6].includes(wType) ? 'flex' : 'none');   // only the meters evaluate 'showvalue'
@@ -768,10 +789,10 @@ function widgetSetup(key, hasp)
             widget.scalemax = parseFloat($("#scalemax").val()) || 0.0;
             widget.scalemin = parseFloat($("#scalemin").val()) || 0.0;
             widget.rescale = $("#rescale").is(':checked');
-            widget.scalestep = parseFloat($("#scalestep").val()) || 0.0;
+            widget.scalestep = Math.max(0, parseFloat($("#scalestep").val()) || 0.0);
             widget.critmin = parseFloat($("#critmin").val()) || -1;
             widget.critmax = parseFloat($("#critmax").val()) || -1;
-            widget.barwidth = parseInt($("#barwidth").val()) || 7;
+            widget.barwidth = Math.max(1, parseInt($("#barwidth").val()) || 7);
             widget.barcolor = $("#barcolor").spectrum('get').toRgbString();
             widget.symbol = $("#symbol").val();
             widget.symbolOn = $("#symbolOn").val();
@@ -809,10 +830,10 @@ function widgetSetup(key, hasp)
             widget.scalemax = parseFloat($("#scalemax").val()) || 0.0;
             widget.scalemin = parseFloat($("#scalemin").val()) || 0.0;
             widget.rescale = $("#rescale").is(':checked');
-            widget.scalestep = parseFloat($("#scalestep").val()) || 0.0;
+            widget.scalestep = Math.max(0, parseFloat($("#scalestep").val()) || 0.0);
             widget.critmin = parseFloat($("#critmin").val()) || -1;
             widget.critmax = parseFloat($("#critmax").val()) || -1;
-            widget.barwidth = parseInt($("#barwidth").val()) || 7;
+            widget.barwidth = Math.max(1, parseInt($("#barwidth").val()) || 7);
             widget.barcolor = $("#barcolor").spectrum('get').toRgbString();
             widget.symbol = $("#symbol").val();
             widget.symbolOn = $("#symbolOn").val();
@@ -864,13 +885,13 @@ function widgetSetup(key, hasp)
             if ($("#scalemin").length)
                json[key]["scalemin"] = parseFloat($("#scalemin").val());
             if ($("#scalestep").length)
-               json[key]["scalestep"] = parseFloat($("#scalestep").val());
+               json[key]["scalestep"] = Math.max(0, parseFloat($("#scalestep").val()) || 0.0);
             if ($("#critmin").length)
                json[key]["critmin"] = parseFloat($("#critmin").val());
             if ($("#critmax").length)
                json[key]["critmax"] = parseFloat($("#critmax").val());
             if ($("#barwidth").length)
-               json[key]["barwidth"] = parseInt($("#barwidth").val());
+               json[key]["barwidth"] = Math.max(1, parseInt($("#barwidth").val()) || 7);
             if ($("#symbol").length)
                json[key]["symbol"] = $("#symbol").val();
             if ($("#symbolOn").length)

@@ -22,6 +22,7 @@
  *                 "offAfter": 180,                  off timer [s] (optional)
  *                 "condition": { "start": "dusk", "startOffset": -30,
  *                                "end": "sunrise", "endOffset": 0 },        switch on only inside (optional)
+ *                 "dateFrom": "15.11", "dateTo": "06.01",   switch on only on these days, also over the turn of the year (optional)
  *                 "enabled": false } ] }            switched off, stays configured (optional, default true)
  *
  *  Each button event / motion of the sensor is an event, also the same value again
@@ -376,7 +377,13 @@ int HomeCtl::lightRuleApply(const char* key, json_t* jRule, const LightRuleEvent
    else
       return done;
 
-   // condition (time range) - only for switching on
+   // date range and condition (time range) - only for switching on
+
+   if (on && !rangeDateValid(jRule, time(0)))
+   {
+      tell(eloDetail, "Light rule '%s': outside of the date range, ignored", key);
+      return done;
+   }
 
    json_t* jCond {getObjectFromJson(jRule, "condition")};
 

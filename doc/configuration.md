@@ -192,7 +192,9 @@ read only mode).
   control) in the main menu. `Host:Port` is the osd2web plugin of the VDR (host name or IP), e.g.
   `Wohnzimmer;vdr:4444;00:1e:06:43:48:8e`. The MAC is used to switch the VDR on by Wake-on-LAN; it may be missing,
   then it is determined on storing while the VDR is running. With `;OFF` at the end the remote control may also switch
-  the VDR off, otherwise only on.
+  the VDR off, otherwise only on. The browser reaches osd2web (websocket and channel logos) via homectld (the WEBIF
+  may be HTTPS, osd2web is plain HTTP), only `homectld` needs access to `Host:Port`; the remote needs a login with
+  the right *Bedienen*.
 
 ## Logitech Media Server
 
@@ -201,5 +203,6 @@ The page *Music* of the main menu, the control of a player of the Logitech / Lyr
 - **LMC Host** (`lmcHost`): host of the media server, empty = no page *Music*. The cover images are loaded from port
   9000 of this host.
 - **LMC Port** (`lmcPort`, default 9090): the CLI port of the media server.
-- **MAC of LMC Player** (`lmcPlayerMac`): MAC of the player to control (the player id of the media server); without it
-  the page doesn't connect.
+
+The player is selected on the page *Music*, the selection is kept. Without a selection (or if the server doesn't know
+the selected player) a playing, otherwise a connected player of the server is used.

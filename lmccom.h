@@ -69,6 +69,7 @@ class LmcCom : public TcpChannel
          rqtFavorites,  //  9
          rqtPlayers,    // 10
          rqtMusic,      // 11
+         rqtApps,       // 12
 
          rqtCount
       };
@@ -88,6 +89,7 @@ class LmcCom : public TcpChannel
          std::string command;
          std::string commandSpecial;
          std::string icon;
+         std::string type;               // xmlbrowser item type (link, audio, playlist, search, ...)
          bool contextMenu {false};
          bool hasItems {false};
          bool isAudio {false};
@@ -96,6 +98,7 @@ class LmcCom : public TcpChannel
 
       typedef std::list<ListItem> RangeList;
       typedef std::list<std::string> Parameters;
+      typedef std::list<std::list<std::string>> SyncGroups;   // MACs of the members per group
 
       static constexpr int sizeMaxCommand {100};
 
@@ -130,7 +133,7 @@ class LmcCom : public TcpChannel
       int open(const char* host = "localhost", unsigned short port = 9090);
 
       int restQuery(const std::string& what);
-      int restQuery(const std::string& what,  const Parameters& pars);
+      int restQuery(const std::string& what,  const Parameters& pars, const char* playerMac = nullptr);
 
       int restQueryRange(const std::string& what, int from, int count, const char* special,
                          RangeList* list, int& total, std::string& title, const Parameters* pars = nullptr);
@@ -138,6 +141,7 @@ class LmcCom : public TcpChannel
       json_t* getRestResult();
 
       int queryPlayers(RangeList* list);
+      int querySyncGroups(SyncGroups* groups);
 
       // cover
 

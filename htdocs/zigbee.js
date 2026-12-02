@@ -355,33 +355,46 @@ function zigbeeNoDdfHelp(device)
 function zigbeeDeviceIconElement(device)
 {
    let $icon = $('<span></span>').addClass('mdi ' + zigbeeDeviceIcon(device) + ' zigbeeDeviceIcon');
-   let lights = device.resources.filter(r => r.resource == 'lights' && r.address != null && r.state == 'A');
+   let lights = device.resources.filter(r => r.resource == 'lights');
 
-   if (!lights.length) {
-      // not active in homectld (no state there): switched by deCONZ directly, the state of deCONZ
+   if (!lights.length)
+      return $icon;
 
-      let inactive = device.resources.filter(r => r.resource == 'lights');
+   // the first active in homectld, else the first one (switched by deCONZ directly)
 
-      if (!inactive.length)
-         return $icon;
+   let active = lights.filter(r => zigbeeLightActive(r));
 
-      let res = inactive[0];
+   return zigbeeLightSwitch($icon, active.length ? active[0] : lights[0]);
+}
 
-      return $icon.addClass('zigbeeDeviceSwitch')
+function zigbeeLightActive(res)
+{
+   return res.resource == 'lights' && res.address != null && res.state == 'A';
+}
+
+// make $el a switch of the light (one channel of the device)
+//  active in homectld: by toggleIo, the state of homectld (zigbeeUpdateValues)
+//  else: by deCONZ directly, the state of deCONZ
+
+function zigbeeLightSwitch($el, res)
+{
+   $el.addClass('zigbeeDeviceSwitch');
+
+   if (!zigbeeLightActive(res)) {
+      return $el.attr('data-dzlight', res.id)
          .toggleClass('zigbeeDeviceOn', !!res.on)
          .attr('title', 'Klicken: ' + res.name + ' (deCONZ lights/' + res.id + ') schalten - in homectld nicht aktiv')
          .click(function() {
             res.on = !res.on;
-            $(this).toggleClass('zigbeeDeviceOn', res.on);    // deCONZ reports the state with the next read
+            // deCONZ reports the state with the next read, show it already (icon and channel)
+            $('.zigbeeDeviceSwitch[data-dzlight="' + res.id + '"]').toggleClass('zigbeeDeviceOn', res.on);
             zigbeeSend({ 'action': 'switch', 'id': res.id, 'on': res.on });
          });
    }
 
-   let res = lights[0];
    let key = toKey(res.type, Number(res.address));
 
-   return $icon.addClass('zigbeeDeviceSwitch')
-      .attr('data-key', key)
+   return $el.attr('data-key', key)
       .toggleClass('zigbeeDeviceOn', zigbeeIsOn(key))
       .attr('title', 'Klicken: ' + (res.usrtitle || res.name) + ' (' + key + ') schalten')
       .click(function() { toggleIo(Number(res.address), res.type); });
@@ -456,9 +469,12 @@ function zigbeeResource(res)
       .append($('<label></label>').addClass('zigbeeActive').append($active).append(' aktiv'))
       .append($title)
       .append($store)
-      .append($('<span></span>').addClass('zigbeeValue').attr('data-key', known ? key : '')
-              .attr('data-dztype', res.dztype)
-              .text(known ? zigbeeValueOf(key, res.dztype) : ''));
+      .append($('<span></span>').addClass('zigbeeValueCell')
+              .append(res.resource == 'lights' ?        // each channel of the device its own switch
+                      zigbeeLightSwitch($('<span></span>').addClass('mdi mdi-power zigbeeChannelSwitch'), res) : null)
+              .append($('<span></span>').addClass('zigbeeValue').attr('data-key', known ? key : '')
+                      .attr('data-dztype', res.dztype)
+                      .text(known ? zigbeeValueOf(key, res.dztype) : '')));
 }
 
 function zigbeeDelete(device)
@@ -486,7 +502,7 @@ function zigbeeUpdateValues()
          $(this).text(zigbeeValueOf(key, $(this).attr('data-dztype')));
    });
 
-   $('.zigbeeDeviceSwitch').each(function() {
+   $('.zigbeeDeviceSwitch[data-key]').each(function() {
       $(this).toggleClass('zigbeeDeviceOn', zigbeeIsOn($(this).attr('data-key')));
    });
 }

@@ -28,6 +28,7 @@ const char* LmcCom::rangeQueryTypes[]
    "favorites",
    "players",
    "music",
+   "apps",
     nullptr
 };
 
@@ -407,6 +408,54 @@ int LmcCom::queryPlayers(RangeList* list)
 }
 
 //***************************************************************************
+// Query Sync Groups
+//   {"result":{"syncgroups_loop":[{"sync_members":"mac1,mac2","sync_member_names":"a,b"}]}}
+//   no syncgroups_loop if no player is synced
+//***************************************************************************
+
+int LmcCom::querySyncGroups(SyncGroups* groups)
+{
+   if (restQuery("syncgroups", {"?"}, "") != success)
+      return fail;
+
+   json_t* oData {getRestResult()};
+
+   if (!oData)
+      return fail;
+
+   const json_t* oLoop {getObjectByPath(oData, "result/syncgroups_loop")};
+   size_t index {0};
+   json_t* jObj {};
+
+   json_array_foreach(oLoop, index, jObj)
+   {
+      std::list<std::string> members;
+      std::string sMembers {getStringFromJson(jObj, "sync_members", "")};
+      size_t pos {0};
+
+      while (pos <= sMembers.length())
+      {
+         size_t end {sMembers.find(',', pos)};
+
+         if (end == std::string::npos)
+            end = sMembers.length();
+
+         if (end > pos)
+            members.push_back(sMembers.substr(pos, end - pos));
+
+         pos = end + 1;
+      }
+
+      if (members.size() > 1)
+         groups->push_back(members);
+   }
+
+   json_decref(oData);
+
+   return success;
+}
+
+//***************************************************************************
 // Query Action via REST
 //***************************************************************************
 
@@ -417,14 +466,14 @@ int LmcCom::restQuery(const std::string& what)
    return restQuery(what,  parameters);
 }
 
-int LmcCom::restQuery(const std::string& what, const Parameters& pars)
+int LmcCom::restQuery(const std::string& what, const Parameters& pars, const char* playerMac)
 {
    json_t* jRequest {json_object()};
    json_object_set_new(jRequest, "method", json_string("slim.request"));
 
    json_t* jParameters {json_array()};
    json_object_set_new(jRequest, "params", jParameters);
-   json_array_append_new(jParameters, json_string(mac));
+   json_array_append_new(jParameters, json_string(playerMac ? playerMac : mac));
 
    json_t* jParameter {json_array()};
    json_array_append_new(jParameters, jParameter);
@@ -593,6 +642,10 @@ int LmcCom::restQueryRange(const std::string& what, int from, int count, const c
          parseRes = parseMusic(jObj, item);
       else if (what == "local")
          parseRes = parseLocalRadio(jObj, item);
+      else if (what == "apps")
+         parseRes = parseRadios(jObj, item);
+      else if (!isEmpty(special) && strcmp(special, "items") == 0)
+         parseRes = parseMusic(jObj, item);    // generic xmlbrowser menu (apps like SpotOn, radio plugins)
       else
       {
          tell(eloDebugLmc, "[LMC] No parsing of '%s'", what.c_str());
@@ -908,6 +961,7 @@ int LmcCom::parseMusic(json_t* jObj, ListItem& item)
    item.contextMenu = getIntByPath(jObj, "params/isContextMenu", 0);
    item.content = getStringFromJson(jObj, "text", "");
    item.icon = getStringFromJson(jObj, "icon", "");
+   item.type = getStringFromJson(jObj, "type", "");
 
    const json_t* jCmdArray {getObjectByPath(jObj, "actions/go/cmd")};
 
@@ -1087,7 +1141,7 @@ int LmcCom::checkNotify(uint64_t tmo)
 
          for (const auto& player : players)
          {
-            if (player.content == mac && player.isConnected)
+            if (mac && player.content == mac && player.isConnected)
                myPlayerConnected = true;
             tell(eloDebugLmc, "[LMC] Player %s) %s '%s', connected %d", player.id.c_str(), player.command.c_str(), player.content.c_str(), myPlayerConnected);
          }

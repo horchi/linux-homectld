@@ -64,6 +64,14 @@ function initLmc()
                .append($('<div></div>')
                        .addClass('lmcMeta')
                        .append($('<span></span>')
+                               .attr('id', 'lmcDivCurrentSource')
+                               .addClass('lmcChip')
+                               .append($('<span></span>')
+                                       .attr('id', 'lmcCurrentSourceIcon')
+                                       .addClass('mdi lmcLineIcon'))
+                               .append($('<span></span>')
+                                       .attr('id', 'lmcCurrentSource')))
+                       .append($('<span></span>')
                                .attr('id', 'lmcDivCurrentGenreYear')
                                .addClass('lmcChip')
                                .append($('<span></span>')
@@ -118,13 +126,16 @@ function initLmc()
                        .attr('id', 'infoVolume')
                        .addClass('lmcVolumeValue'))
                .append(lmcButton('', 'mdi-volume-plus', 'Lauter', 'lmcButtonSmall', function() { lmcAction('volumeUp'); })))
-       .append($('<select></select>')
-               .attr('id', 'playerSelect')
-               .attr('title', 'Player')
-               .addClass('lmcPlayerSelect')
-               .on('change', function() {
-                  socket.send({ 'event' : 'lmcaction', 'object' : { 'action' : 'changePlayer', 'mac' : $(this).val()} });
-               }));
+       .append($('<div></div>')
+               .addClass('lmcGroup lmcPlayerGroup')
+               .append($('<select></select>')
+                       .attr('id', 'playerSelect')
+                       .attr('title', 'Player')
+                       .addClass('lmcPlayerSelect')
+                       .on('change', function() {
+                          socket.send({ 'event' : 'lmcaction', 'object' : { 'action' : 'changePlayer', 'mac' : $(this).val()} });
+                       }))
+               .append(lmcButton('btnLmcSync', 'mdi-link-variant', 'Player synchronisieren', 'lmcButtonSmall', function() { lmcSyncDialog(); })));
 
    $('#container')
       .append($('<div></div>')
@@ -158,6 +169,92 @@ function initLmc()
    };
 }
 
+function lmcCurrentPlayer()
+{
+   if (!lmcData || !lmcData.players)
+      return null;
+
+   return lmcData.players.find(p => p.iscurrent) || null;
+}
+
+//***************************************************************************
+// Sync Dialog - attach the other players to the current one
+//   checked: in the group of the current player
+//***************************************************************************
+
+function lmcSyncDialog()
+{
+   let current = lmcCurrentPlayer();
+
+   if (!current) {
+      showInfoDialog({'message' : 'Kein aktueller Player gewählt', 'title' : 'Player synchronisieren'});
+      return;
+   }
+
+   let currentGroup = current.syncGroup != null ? current.syncGroup : -1;
+   let form = $('<div></div>').addClass('dialog-content lmcSyncDialog');
+   let others = lmcData.players.filter(p => !p.iscurrent);
+
+   if (!others.length)
+      form.append($('<div></div>').text('Keine weiteren Player vorhanden'));
+
+   let i = 0;
+
+   for (const p of others) {
+      let inGroup = currentGroup >= 0 && p.syncGroup == currentGroup;
+      let hint = !p.connected ? ' (nicht verbunden)' : (!inGroup && p.syncGroup != null && p.syncGroup >= 0) ? ' (in anderer Gruppe)' : '';
+
+      // checkbox.css: the input is hidden, the following label is drawn as switch
+
+      let inputId = 'lmcSync_' + i++;
+
+      form.append($('<div></div>')
+                  .append($('<input></input>')
+                          .attr('id', inputId)
+                          .attr('type', 'checkbox')
+                          .addClass('lmcSyncCheck')
+                          .attr('data-mac', p.mac)
+                          .attr('data-ingroup', inGroup ? '1' : '0')
+                          .prop('checked', inGroup))
+                  .append($('<label></label>')
+                          .attr('for', inputId)
+                          .text(p.name))
+                  .append($('<span></span>').addClass('lmcSyncHint').text(hint)));
+   }
+
+   form.append($('<div></div>')
+               .addClass('lmcSyncHint')
+               .text('Angehakte Player spielen synchron mit \'' + current.name + '\' und übernehmen dessen Playlist.'));
+
+   form.dialog({
+      modal: true,
+      width: 'auto',
+      title: 'Synchron mit \'' + current.name + '\'',
+      buttons: {
+         'Abbrechen': function() { $(this).dialog('close'); },
+         'Übernehmen': function() {
+            let sync = [];
+            let unsync = [];
+
+            $(this).find('.lmcSyncCheck').each(function() {
+               let wasIn = $(this).attr('data-ingroup') == '1';
+
+               if ($(this).prop('checked') && !wasIn)
+                  sync.push($(this).attr('data-mac'));
+               else if (!$(this).prop('checked') && wasIn)
+                  unsync.push($(this).attr('data-mac'));
+            });
+
+            if (sync.length || unsync.length)
+               socket.send({ 'event' : 'lmcaction', 'object' : { 'action' : 'syncPlayers', 'sync' : sync, 'unsync' : unsync } });
+
+            $(this).dialog('close');
+         }
+      },
+      close: function() { $(this).dialog('destroy').remove(); }
+   });
+}
+
 function lmcAction(action)
 {
    socket.send({ 'event' : 'lmcaction', 'object' : { 'action' : action } });
@@ -179,16 +276,22 @@ function updateLmc()
 
    $('#playerSelect').empty();
    let playerFound = false;
+   let current = lmcCurrentPlayer();
+   let currentGroup = current ? current.syncGroup : -1;
 
    for (var i = 0; i < lmcData.players.length; i++) {
+      let syncGroup = lmcData.players[i].syncGroup;
+      let mark = syncGroup == null || syncGroup < 0 ? '' : syncGroup == currentGroup ? ' \u21c4' : ' (sync)';
       $('#playerSelect').append($('<option></option>')
-                                .html(lmcData.players[i].name)
+                                .text(lmcData.players[i].name + mark)
                                 .val(lmcData.players[i].mac)
                                 .attr('selected', lmcData.players[i].iscurrent)
                                );
       if (lmcData.players[i].iscurrent)
          playerFound = true;
    }
+
+   $('#btnLmcSync').toggleClass('lmcActive', currentGroup != null && currentGroup >= 0);
 
    // $('#playerSelect').append($('<option>xx</option>')
    //                           .attr('selected', !playerFound));
@@ -213,6 +316,23 @@ function updateLmc()
    $('#lmcDivCurrentAlbum').css('display', lmcData.current.album != '' ? '' : 'none');
    $('#lmcCurrentAlbum').html(lmcData.current.album);
    $('#infoVolume').html(lmcData.state.volume + '%');
+
+   // Quelle des Titels (Sammlung, Spotify, Radio, ...), Daemon leitet sie aus dem URL-Schema ab
+
+   const sources = {
+      'library' : { 'label' : 'Sammlung', 'icon' : 'mdi-bookshelf' },
+      'spotify' : { 'label' : 'Spotify',  'icon' : 'mdi-spotify' },
+      'radio'   : { 'label' : 'Radio',    'icon' : 'mdi-radio' },
+      'tidal'   : { 'label' : 'Tidal',    'icon' : 'mdi-waves' },
+      'qobuz'   : { 'label' : 'Qobuz',    'icon' : 'mdi-music-circle' },
+      'deezer'  : { 'label' : 'Deezer',   'icon' : 'mdi-music-circle' }
+   };
+
+   let source = lmcData.current.source || '';
+   let sourceInfo = sources[source] || { 'label' : source, 'icon' : 'mdi-cloud-outline' };
+   $('#lmcDivCurrentSource').css('display', source != '' ? '' : 'none');
+   $('#lmcCurrentSourceIcon').attr('class', 'mdi lmcLineIcon ' + sourceInfo.icon);
+   $('#lmcCurrentSource').html(sourceInfo.label);
 
    let genreYear = [lmcData.current.genre, lmcData.current.year > 0 ? lmcData.current.year : ''].filter(function(v) { return v; }).join(' · ');
    $('#lmcDivCurrentGenreYear').css('display', genreYear != '' ? '' : 'none');
@@ -340,16 +460,40 @@ function onMenu()
    }
 }
 
-function lmcMenu(menuData)
+// Menü-Verlauf für den Schritt zurück, je Ebene Menü und Scrollposition
+
+var lmcMenuStack = [];
+var lmcMenuCurrent = null;
+
+function lmcMenuBack()
+{
+   let prev = lmcMenuStack.pop();
+
+   if (!prev)
+      return;
+
+   lmcMenu(prev.menu, true);
+   $('#lmcLeftColumnMenu').scrollTop(prev.scroll);
+}
+
+function lmcMenu(menuData, isBack)
 {
    let menu = menuData ? menuData : lmcData.menu;
 
-   console.log("menu " + JSON.stringify(menu, undefined, 4));
+   if (!menuData)
+      lmcMenuStack = [];                    // neu geöffnet, beginnt im Hauptmenü
+   else if (!isBack && lmcMenuCurrent)
+      lmcMenuStack.push({ 'menu' : lmcMenuCurrent, 'scroll' : $('#lmcLeftColumnMenu').scrollTop() });
+
+   lmcMenuCurrent = menu;
+
+   // console.log("menu " + JSON.stringify(menu, undefined, 4));
 
    $('#lmcLeftColumnMenu').empty()
       .append($('<div></div>')
               .addClass('lmcMenuTitle')
               .append(lmcButton('', 'mdi-close', 'Menü schließen', 'lmcButtonSmall', function() { onMenu(); }))
+              .append(lmcMenuStack.length ? lmcButton('', 'mdi-arrow-left', 'Zurück', 'lmcButtonSmall', function() { lmcMenuBack(); }) : null)
               .append($('<span></span>')
                       .html(menu.title)));
 
@@ -364,7 +508,7 @@ function lmcMenu(menuData)
                  .append($('<span></span>')
                          .attr('title', menu.items[i].id)
                          .addClass('lmcMenuName')
-                         .html(menu.items[i].name)
+                         .html(menu.items[i].name.replace(/\n/g, '<br/>'))
                          )
                  .append($('<span></span>')
                          .addClass('mdi ' + (menu.items[i].contextMenu ? 'mdi-dots-vertical' : 'mdi-chevron-right') + ' lmcMenuArrow'))
@@ -372,28 +516,65 @@ function lmcMenu(menuData)
                  .click({'menu' : menu, 'item' : menu.items[i] }, function(event) {
                     console.log("menu", event.data.menu.type, "clicked");
                     if (event.data.item.contextMenu)
-                       return lmcContextMenu(event, event.data.menu, $(this).data('id'));
+                       return lmcContextMenu(event, event.data.menu, event.data.item, $(this).data('id'));
+
+                    // Suche eines App-Menüs (z.B. SpotOn)
+
+                    let search = '';
+
+                    if (event.data.item.type == 'search') {
+                       search = prompt(event.data.item.name, '');
+                       if (!search)
+                          return;
+                    }
+
                     socket.send({ 'event' : 'lmcaction', 'object' : {
                        'action' : 'menu',
                        'text' : event.data.item.name,
                        'cmd' : event.data.item.cmd,
                        'cmdsp' : event.data.item.cmdsp,
+                       'search' : search,
                        'typeid' : event.data.menu.typeid,
                        'type' : event.data.menu.type,
                        'id' : $(this).data('id').toString()
                     }});
                  }));
    }
+
+   if (!isBack)
+      $('#lmcLeftColumnMenu').scrollTop(0);
 }
 
-function lmcContextMenu(event, menu, id)
+function lmcContextMenu(event, menu, item, id)
 {
    var form = $('<div></div>')
        .attr('id', 'lmcContextDlg')
        .addClass('dialog-content');
 
+   // Listen/Alben eines App-Menüs (z.B. Spotify Playlist) lassen sich auch öffnen
+
+   let openButton = null;
+
+   if (item.type == 'playlist')
+      openButton = $('<button></button>')
+         .addClass('rounded-border button1')
+         .html('Open')
+         .click(function() {
+            $('#lmcContextDlg').dialog('destroy').remove();
+            socket.send({ 'event': 'lmcaction', 'object': {
+               'action': 'menu',
+               'text': item.name,
+               'cmd': menu.type,
+               'cmdsp': 'items',
+               'typeid': menu.typeid,
+               'type': menu.type,
+               'id': id.toString()
+            }});
+         });
+
    form.append($('<div></div>')
                .addClass('lmcContextMenu')
+               .append(openButton)
                .append($('<button></button>')
                        .addClass('rounded-border button1')
                        .html('Play now')
@@ -417,7 +598,7 @@ function lmcContextMenu(event, menu, id)
                              'what': 'append',
                              'typeid': menu.typeid,
                              'type': menu.type,
-                             'id': id
+                             'id': id.toString()
                           }});
                        }))
               );

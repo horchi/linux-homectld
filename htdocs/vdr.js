@@ -32,7 +32,7 @@ const vdrIcons = {
 
 var vdrProgressTimer = null;
 var vdrActual = null;
-var vdrSocket = null;          // own socket to osd2web, the one to homectld stays open
+var vdrSocket = null;          // own socket to osd2web (by the proxy of homectld), the one to homectld stays open
 var vdrCurrent = null;         // the selected VDR { name, url, mac }
 var vdrOnline = false;
 var vdrWakingSince = 0;
@@ -334,8 +334,21 @@ function vdrSetChannelLogo(channel)
 
 function vdrLogoUrl(channel)
 {
-   return 'http://' + vdrCurrent.url + '/data/channellogo?name=' + encodeURIComponent(channel.channelname) +
+   return '/osd2web/data/channellogo?' + vdrProxyArgs() + '&name=' + encodeURIComponent(channel.channelname) +
       '&id=' + encodeURIComponent(channel.channelid || '');
+}
+
+// osd2web is plain http, on a https WEBIF the browser blocks it (mixed content), therefore
+//   socket and channel logos go by the proxy of homectld (vdrproxy.c), it needs the token
+//   of a user with control rights
+
+function vdrProxyArgs()
+{
+   let token = '';
+
+   try { token = localStorage.getItem(storagePrefix + 'Token') || ''; } catch (e) {}
+
+   return 'vdr=' + encodeURIComponent(vdrCurrent ? vdrCurrent.name : '') + '&token=' + encodeURIComponent(token);
 }
 
 function vdrKeyPress(key)
@@ -379,7 +392,7 @@ function vdrConnect()
    //   therefore each callback checks if its client is still the current one
 
    const sock = new WebSocketClient({
-      url: 'ws://' + vdr.url,
+      url: (window.location.protocol == 'https:' ? 'wss://' : 'ws://') + window.location.host + '/osd2web?' + vdrProxyArgs(),
       protocol: 'osd2vdr',
       autoReconnectInterval: 2000,   // keeps trying, after a wakeup it connects by itself
       onopen: function() {
@@ -389,9 +402,8 @@ function vdrConnect()
             return;
          }
 
-         vdrOnline = true;
-         vdrWakingSince = 0;
-         vdrUpdateState();
+         // online not before the first message of osd2web, the proxy accepts
+         //   the connection before it reached the VDR
 
          let token = '', user = '';
 
@@ -418,6 +430,12 @@ function vdrConnect()
       onmessage: function(msg) {
          if (sock !== vdrSocket)
             return;
+
+         if (!vdrOnline) {
+            vdrOnline = true;
+            vdrWakingSince = 0;
+            vdrUpdateState();
+         }
 
          let jMessage = JSON.parse(msg.data);
          dispatchVdrMessage(jMessage.event, jMessage);

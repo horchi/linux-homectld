@@ -412,6 +412,32 @@ int HomeCtl::performVdrWakeup(json_t* obj, long client)
 }
 
 //***************************************************************************
+// VDR Update Proxy
+//   the WEBIF reaches osd2web of the VDRs via the proxy of the web socket
+//   (vdrproxy.c), it needs name -> 'host:port' of the config 'vdr'
+//***************************************************************************
+
+int HomeCtl::vdrUpdateProxy()
+{
+   std::vector<std::string> entries;
+   std::map<std::string,std::string> urls;
+
+   getConfigItem("vdr", entries);
+
+   for (const auto& e : entries)
+   {
+      VdrEntry vdr {parseVdrEntry(e)};
+
+      if (!vdr.url.empty())
+         urls[vdr.name] = vdr.url;
+   }
+
+   cWebSock::setVdrUrls(urls);
+
+   return done;
+}
+
+//***************************************************************************
 // VDR Learn MACs
 //   called after the config 'vdr' was stored, for entries without MAC the
 //   MAC is looked up (works if the VDR is running) and stored in the entry

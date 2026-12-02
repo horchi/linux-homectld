@@ -6,6 +6,8 @@
 // Date 2010-2023 Jörg Wendel
 //***************************************************************************
 
+#include <algorithm>
+
 #include "lib/json.h"
 #include "daemon.h"
 
@@ -44,7 +46,7 @@ int HomeCtl::lmcInit(bool force)
 {
    static time_t lastTryAt {0};
 
-   if (lmcHost.empty() || lmcPlayerMac.empty())
+   if (lmcHost.empty())
       return done;
 
    if (!force && lastTryAt > time(0) - 10)
@@ -57,7 +59,7 @@ int HomeCtl::lmcInit(bool force)
    if (!lmc)
       lmc = new LmcCom(lmcPlayerMac.c_str());
 
-   tell(eloAlways, "[LMC] Try opening connection to server at '%s:%d' for player '%s'", lmcHost.c_str(), lmcPort, lmcPlayerMac.c_str());
+   tell(eloAlways, "[LMC] Try opening connection to server at '%s:%d'", lmcHost.c_str(), lmcPort);
 
    if (lmc->open(lmcHost.c_str(), lmcPort) != success)
    {
@@ -65,11 +67,87 @@ int HomeCtl::lmcInit(bool force)
       return fail;
    }
 
-   tell(eloAlways, "[LMC] Opening connection to server at '%s:%d' for player '%s' succeeded", lmcHost.c_str(), lmcPort, lmcPlayerMac.c_str());
+   tell(eloAlways, "[LMC] Opening connection to server at '%s:%d' succeeded", lmcHost.c_str(), lmcPort);
+
+   lmcSelectPlayer();
 
    lmc->update();
    // lmc->startNotify();
    lmcUpdates();
+
+   return success;
+}
+
+//***************************************************************************
+// Select Player
+//   the last selected player (stored by 'changePlayer') if the server knows it,
+//   otherwise a playing one, a connected one or the first one of the server.
+//   Only stored if no player was stored before - a temporarily unknown stored
+//   player is used again after the next reconnect
+//***************************************************************************
+
+int HomeCtl::lmcSelectPlayer()
+{
+   std::string storedMac;
+   LmcCom::RangeList players;
+
+   getConfigItem("lmcPlayerMac", storedMac, "");
+
+   if (lmc->queryPlayers(&players) != success || players.empty())
+   {
+      tell(eloAlways, "[LMC] No player at the server, retrying later");
+      lmcPlayerMac = "";
+      return fail;
+   }
+
+   for (const auto& player : players)
+   {
+      if (!storedMac.empty() && strcasecmp(player.content.c_str(), storedMac.c_str()) == 0)
+      {
+         lmcPlayerMac = player.content;
+         lmc->setMac(lmcPlayerMac.c_str());
+         tell(eloAlways, "[LMC] Using player '%s' (%s)", player.command.c_str(), lmcPlayerMac.c_str());
+         return success;
+      }
+   }
+
+   const LmcCom::ListItem* selected {&players.front()};
+   bool connectedFound {false};
+
+   for (const auto& player : players)
+   {
+      if (!player.isConnected)
+         continue;
+
+      if (!connectedFound)
+      {
+         selected = &player;
+         connectedFound = true;
+      }
+
+      if (lmc->restQuery("mode", {"?"}, player.content.c_str()) == success)
+      {
+         json_t* jResult {lmc->getRestResult()};
+         std::string mode {getStringByPath(jResult, "result/_mode", "")};
+         json_decref(jResult);
+
+         if (mode == "play")
+         {
+            selected = &player;
+            break;
+         }
+      }
+   }
+
+   lmcPlayerMac = selected->content;
+   lmc->setMac(lmcPlayerMac.c_str());
+
+   if (storedMac.empty())
+      setConfigItem("lmcPlayerMac", lmcPlayerMac.c_str());
+
+   tell(eloAlways, "[LMC] %s, using player '%s' (%s)",
+        storedMac.empty() ? "No player stored" : ("Stored player '" + storedMac + "' unknown").c_str(),
+        selected->command.c_str(), lmcPlayerMac.c_str());
 
    return success;
 }
@@ -103,6 +181,24 @@ int HomeCtl::performLmcUpdates()
          return fail;
    }
 
+   if (lmcPlayerMac.empty())
+   {
+      // no player at the server on init, retry every 10 seconds
+
+      static time_t nextSelectAt {0};
+
+      if (time(0) < nextSelectAt)
+         return done;
+
+      nextSelectAt = time(0) + 10;
+
+      if (lmcSelectPlayer() != success)
+         return done;
+
+      lmc->update();
+      lmcUpdates();
+   }
+
    if (lmc->checkNotify(0) == success)
    {
       tell(eloDebugLmc, "[LMC] Changes pending");
@@ -128,6 +224,39 @@ int HomeCtl::lmcUpdates(long client)
 }
 
 //***************************************************************************
+// LMC Track Source
+//   derived from the url scheme of the track: 'library' for local files, 'radio' for
+//   plain http(s) streams, 'spotify', 'tidal', ... for the streaming plugins
+//   (SpotOn / Spotty deliver 'spoton://' / 'spotify://'), otherwise the scheme itself
+//***************************************************************************
+
+static std::string lmcTrackSource(TrackInfo* track)
+{
+   const std::string& url {track->file};
+   size_t pos {url.find(':')};
+
+   if (pos == std::string::npos || pos == 0)
+      return track->remote ? "radio" : "";
+
+   std::string scheme {url.substr(0, pos)};
+   std::transform(scheme.begin(), scheme.end(), scheme.begin(), ::tolower);
+
+   if (scheme == "file")
+      return "library";
+
+   if (scheme == "http" || scheme == "https")
+      return "radio";
+
+   if (scheme == "spoton" || scheme == "spotify")
+      return "spotify";
+
+   if (scheme == "wimp")
+      return "tidal";
+
+   return scheme;
+}
+
+//***************************************************************************
 // LMC Track To Json
 //***************************************************************************
 
@@ -150,6 +279,7 @@ int HomeCtl::lmcTrack2Json(json_t* obj, TrackInfo* track)
 
    json_object_set_new(current, "bitrate", json_integer(track->bitrate));
    json_object_set_new(current, "contentType", json_string(track->contentType.c_str()));
+   json_object_set_new(current, "source", json_string(lmcTrackSource(track).c_str()));
    json_object_set_new(current, "year", json_string(track->year.c_str()));
    json_object_set_new(current, "lyrics", json_string(track->lyrics.c_str()));
    // json_object_set_new(current, "id", json_integer(track->id));
@@ -204,8 +334,27 @@ int HomeCtl::lmcPlayers2Json(json_t* obj)
 
    if (lmc->queryPlayers(&players) == success)
    {
+      // sync groups - each player gets the index of its group (or -1)
+
+      LmcCom::SyncGroups syncGroups;
+      lmc->querySyncGroups(&syncGroups);
+
       for (const auto& player : players)
       {
+         int syncGroup {na};
+         int i {0};
+
+         for (const auto& group : syncGroups)
+         {
+            if (std::find(group.begin(), group.end(), player.content) != group.end())
+            {
+               syncGroup = i;
+               break;
+            }
+
+            i++;
+         }
+
          json_t* oPlayer {json_object()};
          json_array_append_new(oPlayers, oPlayer);
 
@@ -214,6 +363,7 @@ int HomeCtl::lmcPlayers2Json(json_t* obj)
          json_object_set_new(oPlayer, "mac", json_string(player.content.c_str()));
          json_object_set_new(oPlayer, "connected", json_boolean(player.isConnected));
          json_object_set_new(oPlayer, "iscurrent", json_boolean(player.content == lmcPlayerMac));
+         json_object_set_new(oPlayer, "syncGroup", json_integer(syncGroup));
       }
    }
 
@@ -266,6 +416,7 @@ MenuItem menuItems[] =
    { "Playlists",          LmcCom::rqtPlaylists },
    { "Radios",             LmcCom::rqtRadios },
    { "Favorites",          LmcCom::rqtFavorites },
+   { "Apps",               LmcCom::rqtApps },        // xmlbrowser apps like SpotOn (Spotify)
 // { "Players",            LmcCom::rqtPlayers },
 
 //   { "", LmcCom::rqtUnknown }
@@ -305,9 +456,15 @@ int HomeCtl::performLmcAction(json_t* oObject, long client)
    if (!lmc)
       return done;
 
-   LmcCom::Parameters filters;
-
    std::string action = getStringFromJson(oObject, "action", "");
+
+   if (lmcPlayerMac.empty() && action != "changePlayer")
+   {
+      tell(eloAlways, "[LMC] Ignoring action '%s', no player selected", action.c_str());
+      return done;
+   }
+
+   LmcCom::Parameters filters;
    std::string id {getStringFromJson(oObject, "id", "")};
    std::string command {getStringFromJson(oObject, "cmd", "")};
    std::string commandsp {getStringFromJson(oObject, "cmdsp", "")};
@@ -357,14 +514,30 @@ int HomeCtl::performLmcAction(json_t* oObject, long client)
             filters.push_back(tmp);
             lmc->restQuery("playlistcontrol", filters);
          }
+         else if (!type.empty())
+         {
+            // generic xmlbrowser menu (apps like SpotOn, radio plugins)
+            //   ["spoton", "playlist", "play", "menu:spoton", "item_id:2.3.1"]
+            lmc->restQuery(type, {"playlist", "play", "menu:" + type, "item_id:" + id});
+         }
          else
             tell(eloAlways, "[LMC] Unexpected type '%s' for playnow", type.c_str());
       }
       else if (what == "append")
       {
-         char par[50] {};
-         sprintf(par, "track_id:%d", atoi(id.c_str()));
-         lmc->restQuery("playlistcontrol", {"cmd:add", par});
+         if (!type.length())
+            type = LmcCom::toName(actualMenu);
+
+         if (type == "playlists")
+            lmc->restQuery("playlistcontrol", {"cmd:add", "playlist_id:" + id});
+         else if (type.empty() || type == "tracks")
+         {
+            char par[50] {};
+            sprintf(par, "track_id:%d", atoi(id.c_str()));
+            lmc->restQuery("playlistcontrol", {"cmd:add", par});
+         }
+         else
+            lmc->restQuery(type, {"playlist", "add", "menu:" + type, "item_id:" + id});
       }
 
       return done;
@@ -395,6 +568,13 @@ int HomeCtl::performLmcAction(json_t* oObject, long client)
          if (id.length())
             filters.push_back("item_id:" + id);
          filters.push_back("menu:" + command);
+
+         // search item of a xmlbrowser menu (like 'Suche' of SpotOn)
+
+         std::string search {getStringFromJson(oObject, "search", "")};
+
+         if (!search.empty())
+            filters.push_back("search:" + search);
       }
 
       else if (id.length())
@@ -509,6 +689,7 @@ int HomeCtl::performLmcAction(json_t* oObject, long client)
             json_object_set_new(oItem, "cmdsp", json_string((*it).commandSpecial.c_str()));
             json_object_set_new(oItem, "name", json_string((*it).content.c_str()));
             json_object_set_new(oItem, "contextMenu", json_boolean((*it).contextMenu));
+            json_object_set_new(oItem, "type", json_string((*it).type.c_str()));
 
             if ((*it).tracknum != na)
                json_object_set_new(oItem, "tracknum", json_integer((*it).tracknum));
@@ -566,12 +747,49 @@ int HomeCtl::performLmcAction(json_t* oObject, long client)
       lmc->restQuery("mixer", {"muting", "toggle"});
    // else if (action == "savePlaylist")
    //    lmc->restQuery("playlist", { "save", mac));
+   else if (action == "syncPlayers")
+   {
+      // 'sync' - attach the players to the current one, 'unsync' - remove them from their group
+
+      const json_t* oSync {getObjectFromJson(oObject, "sync")};
+      const json_t* oUnsync {getObjectFromJson(oObject, "unsync")};
+      size_t index {0};
+      json_t* jMac {};
+
+      json_array_foreach(oUnsync, index, jMac)
+      {
+         const char* mac {json_string_value(jMac)};
+
+         if (isEmpty(mac))
+            continue;
+
+         tell(eloLmc, "[LMC] Unsync player '%s'", mac);
+         lmc->restQuery("sync", {"-"}, mac);
+      }
+
+      json_array_foreach(oSync, index, jMac)
+      {
+         const char* mac {json_string_value(jMac)};
+
+         if (isEmpty(mac) || lmcPlayerMac == mac)
+            continue;
+
+         tell(eloLmc, "[LMC] Sync player '%s' to '%s'", mac, lmcPlayerMac.c_str());
+         lmc->restQuery("sync", {mac});
+      }
+
+      lmcUpdates();
+   }
    else if (action == "changePlayer")
    {
       const char* mac = getStringFromJson(oObject, "mac");
+
+      if (isEmpty(mac))
+         return done;
+
       lmcExit();
       tell(eloLmc, "[LMC] Changing player to '%s'", mac);
-      lmcPlayerMac = mac;
+      setConfigItem("lmcPlayerMac", mac);
       lmcInit(true);
    }
 

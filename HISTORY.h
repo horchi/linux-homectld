@@ -5,7 +5,7 @@
  *
  */
 
-#define _VERSION     "0.1.97"
+#define _VERSION     "0.1.98"
 #define VERSION_DATE "02.12.2026"
 
 #ifdef GIT_REV
@@ -16,6 +16,9 @@
 
 /*
  * ------------------------------------
+
+2026-12-02: version 0.1.98
+    - change: backup.sh: tables by 'show tables', dump errors detected, config.tgz only if files exist
 
 2026-12-02: version 0.1.97
     - added: p4d-migrate.sh: option --until, samples only up to this day

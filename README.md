@@ -92,6 +92,7 @@ If you like the project and want to support it
 | [Windy App](doc/windy.md) | wind / weather widgets of windy.app |
 | [Stand Alone Server](doc/standalone-server.md) | camper setup: network, DNS/DHCP, IP masquerading, LTE modem |
 | [Bluetooth Audio](README-BT.md) | Bluetooth audio setup (BR/EDR devices) |
+| [VDR on Odroid](README-VDR.md) | VDR with HW decoding on the Odroid M1 (Armbian), patched FFmpeg, softhddevice-drm-gles |
 | [TASMOTA](tasmota/TASMOTA.md) | I/O boards with TASMOTA |
 
 Further READMEs of the components: [homematic](homematic/README.md), [tpms](tpms/README.md),

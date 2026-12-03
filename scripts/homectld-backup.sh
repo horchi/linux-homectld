@@ -8,10 +8,50 @@ RESULT=0
 HOST=`hostname`
 DATE=`date +%Y%m%d`
 
-BACKUP_DIR="/root/backup/${DATE}"
+usage()
+{
+   echo "Usage: `basename $0` [-d] [-h] [<directory>]"
+   echo "   <directory>  target directory of the backup (default: current directory)"
+   echo "   -d           backup into a sub directory per day (<directory>/YYYYMMDD)"
+   echo "   -h, --help   show this help"
+}
+
+PER_DAY=0
+
+if [ "$1" == "--help" ]; then
+   usage
+   exit 0
+fi
+
+while getopts "dh" opt; do
+   case ${opt} in
+      d) PER_DAY=1 ;;
+      h) usage; exit 0 ;;
+      *) usage >&2; exit 1 ;;
+   esac
+done
+
+shift $((OPTIND - 1))
+
+if [ $# -gt 1 ]; then
+   usage >&2
+   exit 1
+fi
+
+BACKUP_DIR="${1:-`pwd`}"
+
+if [ ${PER_DAY} -eq 1 ]; then
+   BACKUP_DIR="${BACKUP_DIR}/${DATE}"
+fi
+
 DUMP_DIR="${BACKUP_DIR}/dumps"
 
-mkdir -p ${DUMP_DIR}
+if ! mkdir -p "${DUMP_DIR}"; then
+   echo "Error: Can't create directory '${DUMP_DIR}'" >&2
+   exit 1
+fi
+
+echo "backup to '${BACKUP_DIR}'"
 
 TABLES=`MYSQL_PWD=homectl mysql -N -u homectl homectl -e "show tables"`
 

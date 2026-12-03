@@ -2666,6 +2666,9 @@ function chartWidgetScaleColor()
    return v != '' ? v : 'darkgray';
 }
 
+const chartWidgetLaneHeight = 20;    // [px] Band der Text- und logischen Werte im Chart-Widget
+var chartWidgetLogical = {};  // Art der Chart-Widgets laut Server ('text', 'state', 'duty'), für die Wertanzeige (dashboard.js)
+
 function drawChartWidget(dataObject)
 {
    let root = document.getElementById("container");
@@ -2727,7 +2730,52 @@ function drawChartWidget(dataObject)
       }
    };
 
-   for (let i = 0; i < dataObject.rows.length; i++) {
+   // Text-Sensor (z.B. Status der Heizung): Abschnitte je Zustand statt Linie, wie im Chart-Dialog
+
+   if (dataObject.rows.length && dataObject.rows[0].logical == 'text') {
+      let segments = textLaneSegments(dataObject.rows[0].data || []);
+      let sensor = allSensors[dataObject.rows[0].key];
+
+      chartWidgetLogical[dataObject.rows[0].key] = 'text';
+
+      if (sensor && sensor.text)
+         $('#value' + dataObject.rows[0].sensor).text(sensor.text);
+
+      config.data.datasets.push({ data: textSegmentPoints(segments), showLine: false, fill: false,
+                                  pointRadius: 0, pointHoverRadius: 0 });
+      config.options.scales.yAxes[0].display = false;
+      config.options.scales.yAxes[0].ticks.min = 0;
+      config.options.scales.yAxes[0].ticks.max = 1;
+      config.options.hover = { mode: 'nearest', axis: 'x', intersect: false };
+      config.options.tooltips = { mode: 'nearest', axis: 'x', intersect: false, displayColors: false,
+                                  callbacks: textSegmentTooltipCallbacks };
+      config.plugins = [textSegmentsPlugin(segments, 11, chartWidgetLaneHeight)];
+   }
+
+   // logischer Wert (an / aus, Einschaltdauer): ein flaches Band statt der gefüllten Fläche
+
+   else if (dataObject.rows.length && (dataObject.rows[0].logical == 'state' || dataObject.rows[0].logical == 'duty')) {
+      let ds = { data: dataObject.rows[0].data || [], logical: dataObject.rows[0].logical, borderColor: '#3498db',
+                 showLine: false, fill: false, pointRadius: 0, pointHoverRadius: 0 };
+      let sensor = allSensors[dataObject.rows[0].key];
+
+      chartWidgetLogical[dataObject.rows[0].key] = dataObject.rows[0].logical;
+
+      if (sensor && typeof sensor.value === 'number')
+         $('#value' + dataObject.rows[0].sensor).text(sensor.value > 0 ? 'An' : 'Aus');
+
+      config.data.datasets.push(ds);
+      config.options.scales.yAxes[0].display = false;
+      config.options.scales.yAxes[0].ticks.min = 0;
+      config.options.scales.yAxes[0].ticks.max = 1;
+      config.options.hover = { mode: 'index', intersect: false };
+      config.options.tooltips = { mode: 'index', intersect: false, displayColors: false, callbacks: {
+         label: function(item) { return ds.logical == 'duty' ? Math.round(item.yLabel * 100) + ' % an' : (item.yLabel > 0 ? 'An' : 'Aus'); }
+      } };
+      config.plugins = [stateLanePlugin(ds, chartWidgetLaneHeight, 'rgba(128, 128, 128, 0.25)')];
+   }
+
+   for (let i = 0; i < dataObject.rows.length && !config.plugins; i++) {
       let dataset = {};
 
       // console.log("draw chart row with", dataObject.rows[i].data.length, "points");
@@ -2914,9 +2962,15 @@ function drawChartDialog(dataObject)
    let row = dataObject.rows[0];       // der Dialog zeigt genau einen Sensor
    let key = row.key;
    let fact = valueFacts[key] || {};
-   let logical = row.logical || '';    // 'state' (0/1) oder 'duty' (Einschaltdauer 0..1), siehe wsactions.c
+   let logical = row.logical || '';    // 'state' (0/1), 'duty' (Einschaltdauer 0..1) oder 'text' (Abschnitte), siehe wsactions.c
    let unit = logical == 'duty' ? '%' : logical ? '' : (fact.unit || '');
    let points = row.data || [];
+
+   if (logical == 'text') {
+      drawChartDialogText(canvas, row, fact, key, { fontColor: fontColor, gridColor: gridColor, mutedColor: mutedColor,
+                                                    tipBackground: tipBackground });
+      return;
+   }
 
    if (logical == 'duty')
       points = points.map(function(p) { return { x: p.x, y: Math.round(p.y * 1000) / 10 }; });
@@ -3101,6 +3155,97 @@ function drawChartDialog(dataObject)
    }
 
    data.plugins = (data.plugins || []).concat([chartCrosshairPlugin(mutedColor)]);
+   theChart = new Chart(canvas, data);
+}
+
+//***************************************************************************
+// Chart Dialog eines Text-Sensors (z.B. Status der Heizung)
+//   die Abschnitte als farbiges Band über die ganze Höhe, Text im Abschnitt (textLaneSegments() /
+//   drawTextLane() aus chart.js), Tooltip: Zustand mit Zeitraum, Fuß: Dauer je Zustand
+//***************************************************************************
+
+function drawChartDialogText(canvas, row, fact, key, colors)
+{
+   let segments = textLaneSegments(row.data || []);
+   let sensor = allSensors[key];
+
+   $('#chartDialogTitle').text(fact.usrtitle ? fact.usrtitle : (fact.title || row.title));
+   $('#chartDialogCurrent').text(sensor && sensor.text ? sensor.text : '');
+
+   let points = textSegmentPoints(segments);
+   let span = points.length > 1 ? points[points.length-1].x - points[0].x : 0;
+
+   let data = {
+      type: 'line',
+      data: {
+         datasets: [{
+            data: points,
+            label: row.title,
+            showLine: false,
+            fill: false,
+            pointRadius: 0,
+            pointHoverRadius: 0
+         }]
+      },
+      options: {
+         animation: { duration: 0 },
+         responsive: true,
+         maintainAspectRatio: false,
+         legend: { display: false },
+         layout: { padding: { right: 8 } },
+         hover: { mode: 'nearest', axis: 'x', intersect: false },
+         tooltips: {
+            mode: 'nearest',
+            axis: 'x',
+            intersect: false,
+            backgroundColor: colors.tipBackground,
+            titleFontColor: colors.fontColor,
+            bodyFontColor: colors.fontColor,
+            borderColor: colors.gridColor,
+            borderWidth: 1,
+            xPadding: 10,
+            yPadding: 8,
+            cornerRadius: 6,
+            displayColors: false,
+            callbacks: textSegmentTooltipCallbacks
+         },
+         scales: {
+            xAxes: [{
+               type: 'time',
+               distribution: 'linear',
+               time: {
+                  unit: span > 2*24*60*60*1000 ? 'day' : 'hour',
+                  displayFormats: { hour: 'HH:mm', day: 'DD.MM.' }
+               },
+               ticks: { autoSkip: true, autoSkipPadding: 30, padding: 6, maxRotation: 0, fontColor: colors.mutedColor },
+               gridLines: { color: colors.gridColor, drawBorder: false, drawTicks: false, borderDash: [3,4] }
+            }],
+            yAxes: [{
+               display: false,
+               ticks: { min: 0, max: 1 }
+            }]
+         }
+      },
+      plugins: [textSegmentsPlugin(segments, 12)]
+   };
+
+   // Fuß: Dauer je Zustand im Zeitraum, die längste zuerst
+
+   let states = {};
+
+   segments.forEach(function(seg) {
+      if (!states[seg.text])
+         states[seg.text] = { text: seg.text, color: seg.color, ms: 0 };
+      states[seg.text].ms += seg.t1 - seg.t0;
+   });
+
+   let html = Object.values(states).sort(function(a, b) { return b.ms - a.ms; }).map(function(st) {
+      return '<span><i class="chartDialogDot" style="background-color:' + st.color + '"></i>'
+         + $('<span></span>').text(st.text).html() + ' <b>' + textDurationShort(st.ms) + '</b></span>';
+   }).join('');
+
+   $('#chartDialogStats').html(html);
+
    theChart = new Chart(canvas, data);
 }
 

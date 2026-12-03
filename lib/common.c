@@ -1170,7 +1170,7 @@ std::string l2pTime(time_t t, const char* fmt)
 //   german LC_TIME, which neither a daemon without setlocale() nor every host has)
 //***************************************************************************
 
-std::string l2pTimeDe(time_t t)
+std::string l2pTimeDe(time_t t, const char* sep)
 {
    static const char* const months[] { "Januar", "Februar", "März", "April", "Mai", "Juni", "Juli",
                                        "August", "September", "Oktober", "November", "Dezember" };
@@ -1179,8 +1179,8 @@ std::string l2pTimeDe(time_t t)
 
    localtime_r(&t, &tmp);
 
-   snprintf(txt, sizeof(txt), "%s, %d. %s %d %02d:%02d:%02d",
-            toWeekdayName((tmp.tm_wday + 6) % 7), tmp.tm_mday, months[tmp.tm_mon], tmp.tm_year + 1900,
+   snprintf(txt, sizeof(txt), "%s, %d. %s %d%s%02d:%02d:%02d",
+            toWeekdayName((tmp.tm_wday + 6) % 7), tmp.tm_mday, months[tmp.tm_mon], tmp.tm_year + 1900, sep,
             tmp.tm_hour, tmp.tm_min, tmp.tm_sec);
 
    return std::string(txt);

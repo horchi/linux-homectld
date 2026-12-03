@@ -4,6 +4,8 @@
 For exampe: JBL Flip Essential
 Tested on:  Odroid M1, Armbian Noble (Ubuntu 24.04), BlueZ 5.72
 
+Recommended are USB sticks with a CSR8510 or RTL8761B chip, they work out of the box on Linux.
+
 ---
 
 ## Overview

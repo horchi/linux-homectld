@@ -1177,6 +1177,7 @@ class HomeCtl : public cWebInterface, public Service
       cDbStatement* selectSamplesRange {};              // for chart
       cDbStatement* selectSamplesRange60 {};            // for chart
       cDbStatement* selectSamplesRange360 {};           // for chart
+      cDbStatement* selectSamplesSegments {};           // for chart, text sensors (state) as segments
       cDbStatement* selectSamplesBar[barUnitCount] {};        // for the bar chart widget
       cDbStatement* selectSamplesBarDayMax[barUnitCount] {}; //   .. sum of the day values (max of the day)
       cDbStatement* selectAllIoStates {};
@@ -1214,6 +1215,9 @@ class HomeCtl : public cWebInterface, public Service
       cDbValue avgValue;
       cDbValue maxValue;
       cDbValue rangeEnd;
+      cDbValue segStart;
+      cDbValue segEnd;
+      cDbValue segText;
 
       time_t nextRefreshAt {0};
       time_t startedAt {0};

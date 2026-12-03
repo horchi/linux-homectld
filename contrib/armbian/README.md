@@ -3,6 +3,36 @@
 Helper scripts and patches for Armbian-based single-board computers
 (ODROID N2+, ODROID M1).
 
+## Basic tools
+
+```bash
+apt -y install vim net-tools file i2c-tools
+```
+
+`i2c-tools` provides `i2cdetect` to check the I2C buses (see `check-header-dtd.sh` below).
+
+---
+
+## NetworkManager (optional)
+
+The standard Armbian images (CLI and desktop) already use NetworkManager (via netplan), the minimal images
+use systemd-networkd instead. Check with:
+
+```bash
+systemctl is-active NetworkManager
+grep -r renderer /etc/netplan/
+```
+
+NetworkManager is only needed for the motorhome setup (`WOMO`): the Wifi page of the web interface and the
+scripts in `contrib/womo/scripts.d/` use `nmcli`. With `WOMO` enabled in `Make.user`, `make install-dependencies`
+installs it. Manually:
+
+```bash
+apt -y install network-manager
+```
+
+---
+
 ## Scripts
 
 ### `enable-header-dtd.sh`

@@ -235,8 +235,11 @@ grep -i "error" /var/log/homectld.log
 Backup the data of the homectl database including all recorded values:
 
 ```
-homectld-backup.sh
+homectld-backup.sh [-d] [<directory>]
 ```
+
+The backup is written to `<directory>` (default: the current directory), with `-d` into a sub directory per day (`<directory>/YYYYMMDD`).
+The dumps are placed in `dumps/`, beside them `config.tgz`, `user-images.tgz`, `etc.tgz` and `packages.txt`.
 
 This will create the at least this dumps:
 

@@ -3465,7 +3465,10 @@ function updateWidget(sensor, refresh, widget)
       $("#button" + fact.type + fact.address).css('color', sym.color);
 
       if (widget.widgettype == 9) {
-         $("#value" + fact.type + fact.address).text(sensor.value.toFixed(widget.unit == '%' || widget.unit == '' ? 0 : 2) + (widget.unit != '' ? ' ' : '') + widget.unit);
+         if (typeof sensor.value === 'number')     // no value e.g. after a restart until the first update
+            $("#value" + fact.type + fact.address).text(sensor.value.toFixed(widget.unit == '%' || widget.unit == '' ? 0 : 2) + (widget.unit != '' ? ' ' : '') + widget.unit);
+         else
+            $("#value" + fact.type + fact.address).text('');
          applyMarquee(document.getElementById('value' + fact.type + fact.address));
       }
       else if (widget.widgettype == 12 && sensor.text != null) {
@@ -3501,7 +3504,16 @@ function updateWidget(sensor, refresh, widget)
       if (widget.showpeak || widget.showpeakmin)
          $("#peak" + fact.type + fact.address).html(peakHtml(widget, sensor, ' ', true));
 
-      $("#value" + fact.type + fact.address).text(sensor.value.toFixed(2) + " " + widget.unit);
+      let logical = widget.widgettype == 1 ? chartWidgetLogical[toKey(fact.type, fact.address)] : null;
+
+      if (logical == 'text')                         // Text-Sensor: der Zustand statt des Codes
+         $("#value" + fact.type + fact.address).text(sensor.text);
+      else if (logical && typeof sensor.value === 'number')   // logischer Wert: An / Aus statt 1.00
+         $("#value" + fact.type + fact.address).text(sensor.value > 0 ? 'An' : 'Aus');
+      else if (typeof sensor.value === 'number')     // e.g. P4SD after a restart: no value until the first calculation
+         $("#value" + fact.type + fact.address).text(sensor.value.toFixed(2) + " " + widget.unit);
+      else
+         $("#value" + fact.type + fact.address).text('');
 
       if (refresh) {
          let jsonRequest = {};
@@ -3609,6 +3621,10 @@ function updateWidget(sensor, refresh, widget)
       $("#widget" + fact.type + fact.address).html(sensor.value + " " + widget.unit);
       if (widget.showpeak || widget.showpeakmin)
          $("#peak" + fact.type + fact.address).html(peakHtml(widget, sensor, ' ', true));
+   }
+   else if (widget.widgettype == 4 && typeof sensor.value !== 'number')    // Gauge without value (e.g. after a restart): unchanged
+   {
+      $("#value" + fact.type + fact.address).text('');
    }
    else if (widget.widgettype == 4)      // Gauge
    {

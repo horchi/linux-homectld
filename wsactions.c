@@ -1257,12 +1257,18 @@ int HomeCtl::performChartData(json_t* oObject, long client)
       // logische Werte (an/aus) für Chart-Seite und Chart-Dialog als Statusband:
       //   bis 7 Tage 0/1 (an im Intervall), darüber die Einschaltdauer 0..1
 
+      //   Text-Sensoren (z.B. Status der Heizung) als Band mit einem Abschnitt je Zustand, der Wert ist ein
+      //   Code, ein Mittelwert ergäbe Zwischenwerte (7,5) die kein Zustand sind
+
       const SensorData* sd {getSensor(tableValueFacts->getStrValue("TYPE"), tableValueFacts->getIntValue("ADDRESS"))};
-      bool logical {(strcmp(id, "chart") == 0 || strcmp(id, "chartdialog") == 0)
-                    && ((sd && sd->kind == "status") || tableValueFacts->hasValue("UNIT", "mov"))};
+      bool lanes {strcmp(id, "chart") == 0 || strcmp(id, "chartdialog") == 0 || strcmp(id, "chartwidget") == 0};
+      bool text {lanes && sd && sd->kind == "text"};
+      bool logical {lanes && !text && ((sd && sd->kind == "status") || tableValueFacts->hasValue("UNIT", "mov"))};
       bool duty {logical && range > 7};
 
-      if (logical)
+      if (text)
+         json_object_set_new(oSample, "logical", json_string("text"));
+      else if (logical)
          json_object_set_new(oSample, "logical", json_string(duty ? "duty" : "state"));
 
       json_t* oData {json_array()};
@@ -1282,7 +1288,9 @@ int HomeCtl::performChartData(json_t* oObject, long client)
 
       cDbStatement* select = selectSamplesRange;
 
-      if (bar)
+      if (text)
+         select = selectSamplesSegments;
+      else if (bar)
          select = barAgg == "daymax" ? selectSamplesBarDayMax[barUnit] : selectSamplesBar[barUnit];
       else if (strcmp(id, "chartwidget") == 0)
          select = selectSamplesRange60;
@@ -1302,6 +1310,18 @@ int HomeCtl::performChartData(json_t* oObject, long client)
 
          json_t* oRow {json_object()};
          json_array_append_new(oData, oRow);
+
+         if (text)
+         {
+            // ein Abschnitt: Beginn, Zeit des letzten Samples, Code und Text des Zustands
+
+            json_object_set_new(oRow, "x", json_string(segStart.getStrValue()));
+            json_object_set_new(oRow, "x2", json_string(segEnd.getStrValue()));
+            json_object_set_new(oRow, "y", json_integer(std::lround(maxValue.getFloatValue())));
+            json_object_set_new(oRow, "text", json_string(segText.getStrValue()));
+            count++;
+            continue;
+         }
 
          json_object_set_new(oRow, "x", json_string(xmlTime.getStrValue()));
 

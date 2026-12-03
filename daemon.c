@@ -1409,6 +1409,9 @@ cDbFieldDef rangeToDef("RANGE_TO", "rto", cDBS::ffDateTime, 0, cDBS::ftData);
 cDbFieldDef avgValueDef("AVG_VALUE", "avalue", cDBS::ffFloat, 122, cDBS::ftData);
 cDbFieldDef maxValueDef("MAX_VALUE", "mvalue", cDBS::ffFloat, 122, cDBS::ftData);
 cDbFieldDef rangeEndDef("time", "time", cDBS::ffDateTime, 0, cDBS::ftData);
+cDbFieldDef segStartDef("SEG_START", "segstart", cDBS::ffAscii, 20, cDBS::ftData);
+cDbFieldDef segEndDef("SEG_END", "segend", cDBS::ffAscii, 20, cDBS::ftData);
+cDbFieldDef segTextDef("SEG_TEXT", "segtext", cDBS::ffAscii, 200, cDBS::ftData);
 
 int HomeCtl::initDb()
 {
@@ -1689,6 +1692,12 @@ int HomeCtl::initDb()
    xmlTime.setField(&xmlTimeDef);
    avgValue.setField(&avgValueDef);
    maxValue.setField(&maxValueDef);
+   segStart.setField(&segStartDef);
+   segEnd.setField(&segEndDef);
+   segText.setField(&segTextDef);
+   // the chart selects: 'aggregate in ('A', 'S')' (all there are) completes the primary key (address, type,
+   //   aggregate, time) -> range access on it instead of an index merge (bar chart of a year 0.9 s -> 0.2 s)
+
    selectSamplesRange = new cDbStatement(tableSamples);
 
    selectSamplesRange->build("select ");
@@ -1697,7 +1706,7 @@ int HomeCtl::initDb()
    selectSamplesRange->bindTextFree("date_format(time, '%Y-%m-%dT%H:%i')", &xmlTime, ", ", cDBS::bndOut);
    selectSamplesRange->bindTextFree("avg(value)", &avgValue, ", ", cDBS::bndOut);
    selectSamplesRange->bindTextFree("max(value)", &maxValue, ", ", cDBS::bndOut);
-   selectSamplesRange->build(" from %s where ", tableSamples->TableName());
+   selectSamplesRange->build(" from %s where aggregate in ('A', 'S') and ", tableSamples->TableName());
    selectSamplesRange->bind("ADDRESS", cDBS::bndIn | cDBS::bndSet);
    selectSamplesRange->bind("TYPE", cDBS::bndIn | cDBS::bndSet, " and ");
    selectSamplesRange->bindCmp(0, "TIME", &rangeFrom, ">=", " and ");
@@ -1719,7 +1728,7 @@ int HomeCtl::initDb()
    selectSamplesRange60->bindTextFree("date_format(time, '%Y-%m-%dT%H:%i')", &xmlTime, ", ", cDBS::bndOut);
    selectSamplesRange60->bindTextFree("avg(value)", &avgValue, ", ", cDBS::bndOut);
    selectSamplesRange60->bindTextFree("max(value)", &maxValue, ", ", cDBS::bndOut);
-   selectSamplesRange60->build(" from %s where ", tableSamples->TableName());
+   selectSamplesRange60->build(" from %s where aggregate in ('A', 'S') and ", tableSamples->TableName());
    selectSamplesRange60->bind("ADDRESS", cDBS::bndIn | cDBS::bndSet);
    selectSamplesRange60->bind("TYPE", cDBS::bndIn | cDBS::bndSet, " and ");
    selectSamplesRange60->bindCmp(0, "TIME", &rangeFrom, ">=", " and ");
@@ -1741,7 +1750,7 @@ int HomeCtl::initDb()
    selectSamplesRange360->bindTextFree("date_format(time, '%Y-%m-%dT%H:%i')", &xmlTime, ", ", cDBS::bndOut);
    selectSamplesRange360->bindTextFree("avg(value)", &avgValue, ", ", cDBS::bndOut);
    selectSamplesRange360->bindTextFree("max(value)", &maxValue, ", ", cDBS::bndOut);
-   selectSamplesRange360->build(" from %s where ", tableSamples->TableName());
+   selectSamplesRange360->build(" from %s where aggregate in ('A', 'S') and ", tableSamples->TableName());
    selectSamplesRange360->bind("ADDRESS", cDBS::bndIn | cDBS::bndSet);
    selectSamplesRange360->bind("TYPE", cDBS::bndIn | cDBS::bndSet, " and ");
    selectSamplesRange360->bindCmp(0, "TIME", &rangeFrom, ">=", " and ");
@@ -1750,6 +1759,35 @@ int HomeCtl::initDb()
    selectSamplesRange360->build(" order by time");
 
    status += selectSamplesRange360->prepare();
+
+   // ------------------
+   // select samples of text sensors (e.g. the state of the heating) for chart data:
+   //   the segments of the same state, no average (the value is a code, the mean of two states is none)
+   //   - the state by the text, by the value if there is none (old aggregated samples have averaged values but the text)
+   //   - a new segment at a change of the state and after a gap of more than 20 minutes (no data)
+   //   -> start, end (time of the last sample), value, text
+
+   selectSamplesSegments = new cDbStatement(tableSamples);
+
+   const char* segState {"coalesce(nullif(text, ''), cast(round(value) as char))"};
+
+   selectSamplesSegments->build("select ");
+   selectSamplesSegments->bindTextFree("date_format(min(time), '%Y-%m-%dT%H:%i:%s')", &segStart, "", cDBS::bndOut);
+   selectSamplesSegments->bindTextFree("date_format(max(time), '%Y-%m-%dT%H:%i:%s')", &segEnd, ", ", cDBS::bndOut);
+   selectSamplesSegments->bindTextFree("round(max(value))", &maxValue, ", ", cDBS::bndOut);
+   selectSamplesSegments->bindTextFree("max(state)", &segText, ", ", cDBS::bndOut);
+   selectSamplesSegments->build(" from (select time, value, state, sum(chg) over (order by time) grp");
+   selectSamplesSegments->build(" from (select time, value, %s state,", segState);
+   selectSamplesSegments->build(" case when lag(%s) over (order by time) <=> %s", segState, segState);
+   selectSamplesSegments->build(" and timestampdiff(second, lag(time) over (order by time), time) <= 1200 then 0 else 1 end chg");
+   selectSamplesSegments->build(" from %s where aggregate in ('A', 'S') and ", tableSamples->TableName());
+   selectSamplesSegments->bind("ADDRESS", cDBS::bndIn | cDBS::bndSet);
+   selectSamplesSegments->bind("TYPE", cDBS::bndIn | cDBS::bndSet, " and ");
+   selectSamplesSegments->bindCmp(0, "TIME", &rangeFrom, ">=", " and ");
+   selectSamplesSegments->bindCmp(0, "TIME", &rangeTo, "<=", " and ");
+   selectSamplesSegments->build(") s) g group by grp order by min(time)");
+
+   status += selectSamplesSegments->prepare();
 
    // ------------------
    // select samples for the bar chart widget, one bar per unit (hour, day, week, month)
@@ -1776,7 +1814,7 @@ int HomeCtl::initDb()
       selectSamplesBar[u]->bindTextFree(expr, &xmlTime, ", ", cDBS::bndOut);
       selectSamplesBar[u]->bindTextFree("avg(value)", &avgValue, ", ", cDBS::bndOut);
       selectSamplesBar[u]->bindTextFree("max(value)", &maxValue, ", ", cDBS::bndOut);
-      selectSamplesBar[u]->build(" from %s where ", tableSamples->TableName());
+      selectSamplesBar[u]->build(" from %s where aggregate in ('A', 'S') and ", tableSamples->TableName());
       selectSamplesBar[u]->bind("ADDRESS", cDBS::bndIn | cDBS::bndSet);
       selectSamplesBar[u]->bind("TYPE", cDBS::bndIn | cDBS::bndSet, " and ");
       selectSamplesBar[u]->bindCmp(0, "TIME", &rangeFrom, ">=", " and ");
@@ -1796,7 +1834,7 @@ int HomeCtl::initDb()
       selectSamplesBarDayMax[u]->bind("TYPE", cDBS::bndOut, ", ");
       selectSamplesBarDayMax[u]->bindTextFree(expr, &xmlTime, ", ", cDBS::bndOut);
       selectSamplesBarDayMax[u]->bindTextFree("sum(value)", &maxValue, ", ", cDBS::bndOut);
-      selectSamplesBarDayMax[u]->build(" from (select address, type, min(time) time, max(value) value from %s where ",
+      selectSamplesBarDayMax[u]->build(" from (select address, type, min(time) time, max(value) value from %s where aggregate in ('A', 'S') and ",
                                        tableSamples->TableName());
       selectSamplesBarDayMax[u]->bind("ADDRESS", cDBS::bndIn | cDBS::bndSet);
       selectSamplesBarDayMax[u]->bind("TYPE", cDBS::bndIn | cDBS::bndSet, " and ");
@@ -2626,6 +2664,7 @@ int HomeCtl::exitDb()
    delete selectSamplesRange;      selectSamplesRange = nullptr;
    delete selectSamplesRange60;    selectSamplesRange60 = nullptr;
    delete selectSamplesRange360;   selectSamplesRange360 = nullptr;
+   delete selectSamplesSegments;   selectSamplesSegments = nullptr;
 
    for (uint u = 0; u < barUnitCount; u++)
    {
@@ -6099,8 +6138,8 @@ int HomeCtl::dispatchOther(const char* topic, const char* message)
    {
       if (type == "P4UD" && address == 0x03)   // clock of the S 3200, p4mqttd sends the time_t only, formatted here
       {
-         long t {getLongFromJson(jData, "value", 0)};
-         changed = sensors[type][address].setText(t > 0 ? l2pTimeDe((time_t)t).c_str() : "", newTime);
+         long t {getLongFromJson(jData, "value", 0)};   // line break between date and time for the widget
+         changed = sensors[type][address].setText(t > 0 ? l2pTimeDe((time_t)t, "\n").c_str() : "", newTime);
       }
       else
          changed = sensors[type][address].setText(getStringFromJson(jData, "text", ""), newTime);

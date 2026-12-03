@@ -5,8 +5,8 @@
  *
  */
 
-#define _VERSION     "0.1.99"
-#define VERSION_DATE "02.12.2026"
+#define _VERSION     "0.1.100"
+#define VERSION_DATE "03.12.2026"
 
 #ifdef GIT_REV
 #  define VERSION _VERSION "-GIT" GIT_REV
@@ -16,6 +16,19 @@
 
 /*
  * ----------------------------------------
+
+2026-12-03: version 0.1.100
+    - added: chart page: regexp filter of the sensor selection (title, type:address)
+    - added: homectld-backup.sh: target directory, option -d for a directory per day, -h/--help
+    - change: S 3200: date and time of the heating (P4UD:0x03) in two lines
+    - added: chart page: text sensors (e.g. state of the heating) as status lane with a segment per state
+    - added: chart page: settings of the y axes (side, visibility, min / max)
+    - change: chart page: buttons 'Achsen' and 'Refresh' in the row below the chart
+    - bugfix: chart page: 'Refresh' was checked again after switching it off
+    - added: chart dialog and chart widget: text sensors as segments per state, dialog with the duration per state
+    - change: chart widget: text and on/off sensors as flat lane, value 'An' / 'Aus' instead of 1.00
+    - bugfix: dashboard: chart, symbol-value and gauge widget without value stopped the build of the dashboard
+    - change: charts: selects with the complete primary key (bar chart of a year 0.9 s -> 0.2 s)
 
 2026-12-02: version 0.1.99
     - added: HTML widgets: data-confirm (action only by a second click within 2 s), vibration at actions

@@ -9,6 +9,32 @@
  */
 
 var currentRequest = null;
+var lastChartData = null;       // zum Neuzeichnen nach Änderung der Achsen-Einstellungen
+
+//***************************************************************************
+// Einstellungen der Y-Achsen (je Einheit: Seite, sichtbar, Min / Max), im Browser gespeichert
+//***************************************************************************
+
+function getChartAxisConfig()
+{
+   try {
+      var raw = localStorage.getItem(storagePrefix + 'ChartAxes');
+      return raw ? JSON.parse(raw) : {};
+   }
+   catch (e) {
+      return {};
+   }
+}
+
+function saveChartAxisConfig(cfg)
+{
+   try {
+      localStorage.setItem(storagePrefix + 'ChartAxes', JSON.stringify(cfg || {}));
+   }
+   catch (e) {
+      console.log("saveChartAxisConfig error:", e);
+   }
+}
 
 function drawCharts(dataObject)
 {
@@ -35,6 +61,7 @@ function drawCharts(dataObject)
          '    <canvas id="chartCanvas" class="chartCanvas"></canvas>' +
          '  </div>' +
          '  <div class="chartButtons">' +
+         '    <button type="button" class="chartButton chartAxisButton" title="Achsen ein-/ausblenden und skalieren" onclick="openAxisSettings()">Achsen</button>' +
          '    <div class="chartNav">' +
          '    <div class="chartSegment">' +
          '      <button class="chartButton" title="30 Tage zurück" onclick="chartSelect(\'prevmonth\')">&#10094;&#10094; <span class="chartLong">Monat</span><span class="chartShort">M</span></button>' +
@@ -52,9 +79,16 @@ function drawCharts(dataObject)
          '      <label class="chartField"><span>Start</span><input class="chartInput" type="date" onchange="chartSelect(\'setstart\')" id="chartStart" min="2020-01-01"></input></label>' +
          '      <label class="chartField"><span>Tage</span><input class="chartInput chartInputRange" onchange="chartSelect(\'range\')" id="chartRange" type="number" step="0.25" min="0.25" value="' + theChartRange + '"></input></label>' +
          '    </div>' +
+         '    <div class="chartRefresh"><input id="refresh" type="checkbox" onclick="setRefreshTimer()"/><label for="refresh">Refresh</label></div>' +
          '  </div>' +
          '</div>' +
-         '<div id="chartSelector" class="chartSelectors"></div>';
+         '<div class="chartSelectors">' +
+         '  <input id="chartSelFilter" class="chartInput chartSelFilter" type="search" placeholder="Filter: expression... (Titel, Typ:Adresse)"' +
+         '         oninput="chartFilterSensors(true)"></input>' +
+         '  <div id="chartSelector" class="chartSelList"></div>' +
+         '</div>';
+
+      $('#chartSelFilter').val(localStorage.getItem(storagePrefix + 'chartFilter') || '');
 
       document.getElementById("chartStart").valueAsDate = theChartStart;
    }
@@ -98,9 +132,27 @@ function drawCharts(dataObject)
             yPadding: 8,
             caretPadding: 6,
             cornerRadius: 6,
+            // Text-Bänder: der Zustand zur Zeit am Fadenkreuz (nicht über den Index, die Abschnitte haben
+            //   ein eigenes Raster), bei Linien dazu in afterBody, sonst trägt ihr eigenes Item den Tooltip
+
+            filter: function(item, d) { return !hasLines || d.datasets[item.datasetIndex].logical != 'text'; },
             callbacks: {
+               afterBody: function(items, d) {
+                  if (!hasLines)
+                     return [];
+                  var time = tooltipTime(this);
+                  return d.datasets.filter(function(ds) { return ds.logical == 'text'; }).map(function(ds) {
+                     var seg = time != null ? textLaneStateAt(ds, time) : null;
+                     return ' ' + ds.label + ': ' + (seg ? seg.text : '-');
+                  });
+               },
                label: function(item, d) {
                   var ds = d.datasets[item.datasetIndex];
+                  if (ds.logical == 'text') {
+                     var time = tooltipTime(this);
+                     var seg = time != null ? textLaneStateAt(ds, time) : null;
+                     return ' ' + ds.label + ': ' + (seg ? seg.text : '-');
+                  }
                   if (ds.logical == 'state')
                      return ' ' + ds.label + ': ' + (item.yLabel > 0 ? 'An' : 'Aus');
                   if (ds.logical == 'duty')
@@ -169,6 +221,7 @@ function drawCharts(dataObject)
    var sensorColors = {};
 
    var lanes = [];          // Index der Datasets mit logischen Werten (Statusbänder)
+   var hasLines = dataObject.rows.some(function(r) { return r.logical != 'text'; });   // für den Tooltip
 
    for (var i = 0; i < dataObject.rows.length; i++) {
       var unit = valueFacts[dataObject.rows[i].key].unit;
@@ -186,6 +239,7 @@ function drawCharts(dataObject)
             data: dataObject.rows[i].data,
             label: dataObject.rows[i].title,
             logical: dataObject.rows[i].logical,
+            segments: dataObject.rows[i].logical == 'text' ? textLaneSegments(dataObject.rows[i].data) : null,
             backgroundColor: color,
             borderColor: color,
             showLine: false,
@@ -199,14 +253,23 @@ function drawCharts(dataObject)
       }
 
       if (knownUnits[unit] == null) {
-         // eine Y-Achse pro Einheit, abwechselnd links / rechts, Gitter nur von der ersten (in deren Farbe)
+         // eine Y-Achse pro Einheit, abwechselnd links / rechts, Gitter nur von der ersten (in deren Farbe);
+         //   Seite, Sichtbarkeit und Min / Max aus den Achsen-Einstellungen (openAxisSettings())
+
+         var axisCfg = getChartAxisConfig()[unit] || {};
+         var ticks = { padding: 8, maxTicksLimit: 10, fontColor: color };
+
+         if (axisCfg.min != null && !isNaN(parseFloat(axisCfg.min)))
+            ticks.min = parseFloat(axisCfg.min);
+         if (axisCfg.max != null && !isNaN(parseFloat(axisCfg.max)))
+            ticks.max = parseFloat(axisCfg.max);
 
          knownUnits[unit] = true;
          yAxes.push({
             id: unit,
-            display: true,
-            position: yAxes.length % 2 ? 'right' : 'left',
-            ticks: { padding: 8, maxTicksLimit: 10, fontColor: color },
+            display: !axisCfg.hidden,
+            position: axisCfg.position == 'left' || axisCfg.position == 'right' ? axisCfg.position : (yAxes.length % 2 ? 'right' : 'left'),
+            ticks: ticks,
             gridLines: { color: color + '80', zeroLineColor: mutedColor, drawBorder: false, drawTicks: false,
                          borderDash: [5,5], drawOnChartArea: yAxes.length == 0 },
             scaleLabel: { display: unit != '', fontColor: color, labelString: unit }
@@ -258,9 +321,13 @@ function drawCharts(dataObject)
           '" type="checkbox" onclick="chartSelect(\'choice\')" ' + (dataObject.sensors[i].active ? 'checked' : '') +
           '/><label for="checkChartSel_' + dataObject.sensors[i].id + '"' + (color ? ' style="--selColor:' + color + '"' : '') + '>'
           + dataObject.sensors[i].title + unit + '</label></div>';
-      $("#chartSelector").append(html);
+      $("#chartSelector").append($(html).attr('data-filter', dataObject.sensors[i].id + '\n' + dataObject.sensors[i].title
+                                              + (fact && fact.title ? '\n' + fact.title : '')));
    }
 
+   chartFilterSensors(false);
+
+   lastChartData = dataObject;
    theChart = new Chart(root.getContext("2d"), data);
 
    // calc container size
@@ -276,15 +343,26 @@ function drawCharts(dataObject)
 //***************************************************************************
 // Statusbänder für logische Werte
 //   je Sensor ein Band zwischen Plot und Zeitachse, Titel links
-//   'state': an (0/1), 'duty': Einschaltdauer 0..1 als Deckkraft
+//   'state': an (0/1), 'duty': Einschaltdauer 0..1 als Deckkraft,
+//   'text': ein Abschnitt je Zustand (z.B. Status der Heizung), Farbe je Zustand, Text im Abschnitt
 //***************************************************************************
 
 function setupStatusLanes(data, yAxes, lanes, colors)
 {
-   var laneH = 14, laneGap = 5, top = 10;
-   var lanesHeight = top + lanes.length * (laneH + laneGap);
+   var laneGap = 5, top = 10;
    var font = '11px ' + Chart.defaults.global.defaultFontFamily;
    var analog = yAxes.length > 0;
+
+   // Höhe und Lage der Bänder, die Text-Bänder höher (Platz für den Text)
+
+   var laneTop = [], laneH = [];
+   var lanesHeight = top;
+
+   for (var i = 0; i < lanes.length; i++) {
+      laneTop.push(lanesHeight);
+      laneH.push(data.data.datasets[lanes[i]].logical == 'text' ? 18 : 14);
+      lanesHeight += laneH[i] + laneGap;
+   }
 
    // Platz für die Titel links
 
@@ -326,7 +404,8 @@ function setupStatusLanes(data, yAxes, lanes, colors)
 
          for (var l = 0; l < lanes.length; l++) {
             var ds = chart.data.datasets[lanes[l]];
-            var y = area.bottom + top + l * (laneH + laneGap);
+            var y = area.bottom + laneTop[l];
+            var h = laneH[l];
             var points = ds.data || [];
 
             // Titel (gekürzt)
@@ -336,49 +415,285 @@ function setupStatusLanes(data, yAxes, lanes, colors)
                title = title.slice(0, -2) + '…';
 
             c.fillStyle = colors.mutedColor;
-            c.fillText(title, area.left - 6, y + laneH / 2);
+            c.fillText(title, area.left - 6, y + h / 2);
 
             // Hintergrund
 
             c.fillStyle = colors.background;
-            c.fillRect(area.left, y, area.right - area.left, laneH);
+            c.fillRect(area.left, y, area.right - area.left, h);
 
             if (chart.getDatasetMeta(lanes[l]).hidden || !points.length)
                continue;
 
-            // typischer Abstand der Samples -> Lücken ohne Daten nicht füllen
-
-            var times = points.map(function(p) { return moment(p.x).valueOf(); });
-            var diffs = [];
-            for (var i = 1; i < times.length; i++) diffs.push(times[i] - times[i-1]);
-            diffs.sort(function(a, b) { return a - b; });
-            var step = diffs.length ? diffs[Math.floor(diffs.length / 2)] : 5*60*1000;
-
             c.save();
             c.beginPath();
-            c.rect(area.left, y, area.right - area.left, laneH);
+            c.rect(area.left, y, area.right - area.left, h);
             c.clip();
-            c.fillStyle = ds.borderColor;
 
-            for (var i = 0; i < points.length; i++) {
-               var v = points[i].y;
-               if (!(v > 0))
-                  continue;
-
-               var t1 = i + 1 < times.length ? Math.min(times[i+1], times[i] + 2*step) : times[i] + step;
-               var x0 = Math.floor(xScale.getPixelForValue(times[i]));
-               var x1 = Math.ceil(xScale.getPixelForValue(t1));
-
-               c.globalAlpha = ds.logical == 'duty' ? 0.15 + 0.85 * Math.min(v, 1) : 1;
-               c.fillRect(x0, y, Math.max(x1 - x0, 1), laneH);
+            if (ds.logical == 'text') {
+               drawTextLane(c, xScale, ds, y, h, area);
+               c.restore();
+               continue;
             }
 
+            drawStateLane(c, xScale, ds, y, h);
             c.restore();
          }
 
          c.restore();
       }
    }];
+}
+
+// Band eines logischen Werts: 'state' an (y > 0) in der Farbe des Datasets, 'duty' Einschaltdauer als Deckkraft
+
+function drawStateLane(c, xScale, ds, y, h)
+{
+   var points = ds.data || [];
+
+   // typischer Abstand der Samples -> Lücken ohne Daten nicht füllen
+
+   var times = points.map(function(p) { return moment(p.x).valueOf(); });
+   var diffs = [];
+   for (var i = 1; i < times.length; i++) diffs.push(times[i] - times[i-1]);
+   diffs.sort(function(a, b) { return a - b; });
+   var step = diffs.length ? diffs[Math.floor(diffs.length / 2)] : 5*60*1000;
+
+   c.fillStyle = ds.borderColor;
+
+   for (var i = 0; i < points.length; i++) {
+      var v = points[i].y;
+      if (!(v > 0))
+         continue;
+
+      var t1 = i + 1 < times.length ? Math.min(times[i+1], times[i] + 2*step) : times[i] + step;
+      var x0 = Math.floor(xScale.getPixelForValue(times[i]));
+      var x1 = Math.ceil(xScale.getPixelForValue(t1));
+
+      c.globalAlpha = ds.logical == 'duty' ? 0.15 + 0.85 * Math.min(v, 1) : 1;
+      c.fillRect(x0, y, Math.max(x1 - x0, 1), h);
+   }
+
+   c.globalAlpha = 1;
+}
+
+// Lage eines Bands im Plot: ohne Höhe über die ganze Höhe, sonst mittig
+
+function laneBox(area, height)
+{
+   var h = height ? Math.min(height, area.bottom - area.top) : area.bottom - area.top;
+   return { y: area.top + (area.bottom - area.top - h) / 2, h: h };
+}
+
+// Chart.js Plugin: ein Band eines logischen Werts (Chart-Widget), Hintergrund in background
+
+function stateLanePlugin(ds, height, background)
+{
+   return {
+      beforeDatasetsDraw: function(chart) {
+         var c = chart.ctx;
+         var area = chart.chartArea;
+         var box = laneBox(area, height);
+
+         c.save();
+         c.beginPath();
+         c.rect(area.left, box.y, area.right - area.left, box.h);
+         c.clip();
+         c.fillStyle = background;
+         c.fillRect(area.left, box.y, area.right - area.left, box.h);
+         drawStateLane(c, chart.scales['x-axis-0'], ds, box.y, box.h);
+         c.restore();
+      }
+   };
+}
+
+//***************************************************************************
+// Text-Bänder
+//   die Abschnitte liefert der Server (wsactions.c) als { x: Beginn, x2: letztes Sample, y: Code, text },
+//   ein Abschnitt reicht bis zum nächsten, außer nach einer Lücke ohne Daten (> 20 Minuten)
+//***************************************************************************
+
+function textLaneSegments(points)
+{
+   var gap = 20*60*1000;
+   var sampleStep = 60*1000;     // nach dem letzten Sample eines Abschnitts noch eine Minute
+   var codes = {}, texts = {};
+
+   var segments = points.map(function(p) {
+      codes[p.y] = true;
+      texts[p.text] = true;
+      return { t0: moment(p.x).valueOf(), t2: moment(p.x2).valueOf(), code: p.y, text: p.text };
+   });
+
+   for (var i = 0; i < segments.length; i++) {
+      var next = i + 1 < segments.length ? segments[i+1].t0 : null;
+      segments[i].t1 = next != null && next - segments[i].t2 <= gap ? next : segments[i].t2 + sampleStep;
+   }
+
+   // Farbe je Zustand: über den Code, ohne eindeutigen Code (z.B. alle 0) über den Text
+
+   var byCode = Object.keys(codes).length >= Object.keys(texts).length;
+
+   segments.forEach(function(seg) { seg.color = textLaneColor(byCode ? seg.code : seg.text); });
+
+   return segments;
+}
+
+function textLaneColor(key)
+{
+   var n = Number(key);
+
+   if (typeof key !== 'number' || isNaN(n)) {
+      n = 0;
+      for (var i = 0; i < String(key).length; i++)
+         n = (n * 31 + String(key).charCodeAt(i)) | 0;
+      n = Math.abs(n);
+   }
+
+   return 'hsl(' + Math.round((n * 137.508) % 360) + ', 55%, 42%)';   // goldener Winkel -> benachbarte Codes verschieden
+}
+
+// Chart des Verlaufs eines Text-Sensors (Chart-Dialog, Chart-Widget):
+//   Anfang und Ende jedes Abschnitts als unsichtbare Punkte (der Tooltip nimmt den nächsten),
+//   gezeichnet werden die Abschnitte über die ganze Höhe
+
+function textSegmentPoints(segments)
+{
+   var points = [];
+
+   segments.forEach(function(seg) {
+      points.push({ x: seg.t0, y: 0.5, seg: seg });
+      points.push({ x: seg.t1 - 1, y: 0.5, seg: seg });
+   });
+
+   return points;
+}
+
+function textSegmentsPlugin(segments, fontSize, height)    // height: Höhe des Bands (mittig), ohne die ganze Höhe
+{
+   var font = fontSize + 'px ' + Chart.defaults.global.defaultFontFamily;
+
+   return {
+      beforeDatasetsDraw: function(chart) {
+         var c = chart.ctx;
+         var area = chart.chartArea;
+         var box = laneBox(area, height);
+
+         c.save();
+         c.font = font;
+         c.textBaseline = 'middle';
+         drawTextLane(c, chart.scales['x-axis-0'], { segments: segments }, box.y, box.h, area);
+         c.restore();
+      }
+   };
+}
+
+var textSegmentTooltipCallbacks = {
+   title: function(items, d) { return items.length ? d.datasets[0].data[items[0].index].seg.text : ''; },
+   label: function(item, d) {
+      var seg = d.datasets[0].data[item.index].seg;
+      return moment(seg.t0).format('dd DD.MM. HH:mm') + ' - ' + moment(seg.t1).format('HH:mm')
+         + ' (' + textDurationShort(seg.t1 - seg.t0) + ')';
+   }
+};
+
+// Dauer kurz: '45 min', '6 h 20 min', '2 d 3 h'
+
+function textDurationShort(ms)
+{
+   var min = Math.max(0, Math.round(ms / 60000));
+
+   if (min < 60)
+      return min + ' min';
+
+   var h = Math.floor(min / 60);
+
+   if (h < 24)
+      return h + ' h' + (min % 60 ? ' ' + (min % 60) + ' min' : '');
+
+   return Math.floor(h / 24) + ' d' + (h % 24 ? ' ' + (h % 24) + ' h' : '');
+}
+
+function textLaneStateAt(ds, time)
+{
+   var segs = ds.segments || [];
+
+   for (var i = 0; i < segs.length; i++) {
+      if (time >= segs[i].t0 && time < segs[i].t1)
+         return segs[i];
+   }
+
+   return null;
+}
+
+// Zeit am Fadenkreuz (das aktive Element, wie chartCrosshairPlugin), tooltip: 'this' der Callbacks
+
+function tooltipTime(tooltip)
+{
+   var chart = tooltip._chart;
+   var active = tooltip._active;
+
+   if (!chart || !active || !active.length)
+      return null;
+
+   return chart.scales['x-axis-0'].getValueForPixel(active[0]._view.x).valueOf();
+}
+
+function drawTextLane(c, xScale, ds, y, h, area)
+{
+   c.textAlign = 'center';
+
+   (ds.segments || []).forEach(function(seg) {
+      var x0 = Math.max(Math.floor(xScale.getPixelForValue(seg.t0)), area.left);
+      var x1 = Math.min(Math.ceil(xScale.getPixelForValue(seg.t1)), area.right);
+
+      if (x1 < area.left || x0 > area.right)
+         return;
+
+      var w = Math.max(x1 - x0, 1);
+
+      c.fillStyle = seg.color;
+      c.fillRect(x0, y, w, h);
+
+      // Text nur wenn er in den (sichtbaren) Abschnitt passt
+
+      if (seg.text && c.measureText(seg.text).width + 8 <= w) {
+         c.fillStyle = '#fff';
+         c.fillText(seg.text, x0 + w / 2, y + h / 2 + 1);
+      }
+   });
+}
+
+//***************************************************************************
+// Filter der Sensorauswahl
+//   regulärer Ausdruck (ohne Groß-/Kleinschreibung) auf Titel und Typ:Adresse,
+//   blendet nur aus, die Auswahl (checked) bleibt erhalten
+//***************************************************************************
+
+function chartFilterSensors(store)
+{
+   var input = $('#chartSelFilter');
+   var expr = input.val() || '';
+   var regexp = null;
+
+   if (store)
+      localStorage.setItem(storagePrefix + 'chartFilter', expr);
+
+   if (expr != '') {
+      try {
+         regexp = new RegExp(expr, 'i');
+      }
+      catch (err) {
+         regexp = null;      // unvollständig während der Eingabe (z.B. '('), kein Filter
+      }
+   }
+
+   input.toggleClass('chartSelFilterInvalid', expr != '' && !regexp);
+
+   $('#chartSelector .chartSel').each(function() {
+      var fields = ($(this).attr('data-filter') || '').split('\n');
+      $(this).toggle(!regexp || fields.some(function(f) { return regexp.test(f); }));
+   });
 }
 
 function getSensors()
@@ -403,6 +718,8 @@ function setRefreshTimer()
 {
    if (refreshTimer)
       clearTimeout(refreshTimer);
+
+   refreshTimer = null;
 
    if ($('#refresh').is(":checked")) {
       refreshTimer = setTimeout(function() {
@@ -444,10 +761,8 @@ function updateChartBookmarks()
             + '" ondragstart="dragBm(event, \'' + chartBookmarks[i].name + '\')" draggable="true" onclick="chartSelectBookmark(\'' + chartBookmarks[i].sensors + '\')">' + chartBookmarks[i].name + '</button>';
    }
 
-   html += '<div class="chartRefresh"><input id="refresh" type="checkbox"' + (refreshTimer != null ? ' checked' : '') + '/><label for="refresh">Refresh</label></div>';
 
    $("#chartBookmarks").html(html);
-   $("#refresh").click(function() {setRefreshTimer()});
 
    setRefreshTimer();
 }
@@ -575,4 +890,113 @@ function addBookmark()
       console.log("storing " + name + " - " + sensors);
       socket.send({ "event" : "storechartbookmarks", "object" : chartBookmarks});
    }
+}
+
+//***************************************************************************
+// Dialog der Achsen-Einstellungen
+//   je Y-Achse (Einheit): Seite, Ein / Aus, Min / Max (leer = automatisch), gespeichert im Browser
+//***************************************************************************
+
+// Inhalt des Buttons der Seite (Klick wechselt links / rechts)
+
+function axisPosHtml(pos)
+{
+   return pos === 'right'
+      ? 'Rechts <span class="mdi mdi-format-horizontal-align-right"></span>'
+      : '<span class="mdi mdi-format-horizontal-align-left"></span> Links';
+}
+
+function openAxisSettings()
+{
+   if (!theChart || !theChart.options || !theChart.options.scales || !theChart.options.scales.yAxes)
+      return;
+
+   var axes = theChart.options.scales.yAxes.filter(function(a) { return a.id !== 'logical'; });
+   var cfgAll = getChartAxisConfig();
+
+   if (!axes.length) {
+      $('<div>Keine Y-Achsen im aktuellen Chart vorhanden.</div>').dialog({
+         modal: true,
+         resizable: false,
+         closeOnEscape: true,
+         title: "Achsen",
+         buttons: { 'OK': function() { $(this).dialog('close'); } },
+         close: function() { $(this).dialog('destroy').remove(); }
+      });
+      return;
+   }
+
+   // Aufbau wie die übrigen Dialoge: Felder 'rounded-border input', Ein / Aus als Schalter (checkbox.css)
+
+   var html = '<form id="axisSettingsForm"><table class="chartAxisTable">'
+      + '<tr><th class="labelB1">Achse</th><th class="labelB1">Seite</th><th class="labelB1">Anzeigen</th>'
+      + '<th class="labelB1">Min</th><th class="labelB1">Max</th><th></th></tr>';
+
+   for (var i = 0; i < axes.length; i++) {
+      var id = axes[i].id;
+      var curPos = axes[i].position === 'right' ? 'right' : 'left';
+      var c = cfgAll[id] || {};
+      var minVal = c.min != null ? c.min : '';
+      var maxVal = c.max != null ? c.max : '';
+
+      html += '<tr data-axis-id="' + encodeURIComponent(id) + '">'
+         + '<td class="chartAxisName">' + (id || '(ohne Einheit)') + '</td>'
+         + '<td><button type="button" class="rounded-border input chartAxisPos axis-pos" data-pos="' + curPos + '">'
+         + axisPosHtml(curPos) + '</button></td>'
+         + '<td><input type="checkbox" class="axis-shown" id="axisShown_' + i + '"' + (!c.hidden ? ' checked' : '') + '/>'
+         + '<label for="axisShown_' + i + '"></label></td>'
+         + '<td><input type="number" step="any" class="rounded-border input axis-min" value="' + minVal + '" placeholder="auto"></td>'
+         + '<td><input type="number" step="any" class="rounded-border input axis-max" value="' + maxVal + '" placeholder="auto"></td>'
+         + '<td><span class="mdi mdi-backup-restore chartAxisReset" title="Min / Max automatisch"></span></td>'
+         + '</tr>';
+   }
+
+   html += '</table></form>';
+
+   var $dlg = $(html);
+
+   $dlg.find('.axis-pos').on('click', function() {
+      var pos = $(this).attr('data-pos') === 'right' ? 'left' : 'right';
+      $(this).attr('data-pos', pos).html(axisPosHtml(pos));
+   });
+
+   $dlg.find('.chartAxisReset').on('click', function() {
+      var $tr = $(this).closest('tr');
+      $tr.find('.axis-min').val('');
+      $tr.find('.axis-max').val('');
+   });
+
+   $dlg.dialog({
+      modal: true,
+      resizable: false,
+      closeOnEscape: true,
+      width: "auto",
+      title: "Achsen",
+      buttons: {
+         'Abbrechen': function() {
+            $(this).dialog('close');
+         },
+         'Übernehmen': function() {
+            var nextCfg = getChartAxisConfig();
+            $dlg.find('tr[data-axis-id]').each(function() {
+               var axisId = decodeURIComponent($(this).attr('data-axis-id'));
+               var minRaw = $(this).find('.axis-min').val();
+               var maxRaw = $(this).find('.axis-max').val();
+               nextCfg[axisId] = {
+                  position: $(this).find('.axis-pos').attr('data-pos') === 'right' ? 'right' : 'left',
+                  hidden: !$(this).find('.axis-shown').is(':checked'),
+                  min: minRaw === '' ? null : parseFloat(minRaw),
+                  max: maxRaw === '' ? null : parseFloat(maxRaw)
+               };
+            });
+            saveChartAxisConfig(nextCfg);
+            $(this).dialog('close');
+            if (lastChartData)
+               drawCharts(lastChartData);
+            else
+               refresh();
+         }
+      },
+      close: function() { $(this).dialog('destroy').remove(); }
+   });
 }

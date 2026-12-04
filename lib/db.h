@@ -110,6 +110,7 @@ class cDbValue : public cDbService
       virtual cDbFieldDef* getField()      { return field; }
       virtual const char* getName()        { return field->getName(); }
       virtual const char* getDbName()      { return field->getDbName(); }
+      virtual const char* getQuotedDbName() { return field->getQuotedDbName(); }
 
       void setNull()
       {
@@ -1120,6 +1121,7 @@ class cDbTable : public cDbService
       virtual ~cDbTable();
 
       virtual const char* TableName()           { return tableDef ? tableDef->getName() : "<unknown>"; }
+      virtual const char* quotedTableName()     { return tableDef ? tableDef->getQuotedName() : "<unknown>"; }
       virtual int fieldCount()                  { return tableDef->fieldCount(); }
       cDbFieldDef* getField(int f)              { return tableDef->getField(f); }
       cDbFieldDef* getField(const char* name)   { return tableDef->getField(name); }

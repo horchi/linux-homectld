@@ -2554,17 +2554,19 @@ table.tableMultiCol td
     border-top: 1px solid var(--neutral2);
 }
 
-/* Achsen ganz links, die übrigen bleiben mittig (schmal: normal in der Reihe) */
+/* Achsen und A / B ganz links, die übrigen bleiben mittig (schmal: normal in der Reihe) */
 
-.chartAxisButton
+.chartButtonsLeft
 {
     position: absolute;
     left: 0;
+    display: flex;
+    gap: 8px;
 }
 
 @media only screen and (max-width: 1100px)
 {
-    .chartAxisButton,
+    .chartButtonsLeft,
     .chartRefresh  { position: static; }
 }
 
@@ -2765,6 +2767,61 @@ table.tableMultiCol td
 {
     width: 85px;
     padding-left: 6px;
+}
+
+/* A/B-Vergleich: Dialog und Legende der Spannen */
+
+.chartAbTable td:first-child
+{
+    font-weight: bold;
+    white-space: nowrap;
+}
+
+.chartAbTable select.input
+{
+    max-width: 360px;
+}
+
+.chartAbTable .input[type="text"]
+{
+    width: 140px;
+    padding-left: 6px;
+}
+
+.chartAbStatus
+{
+    min-height: 1.2em;
+    margin: 8px 6px 0 6px;
+}
+
+.chartAbHint
+{
+    margin: 6px 6px 0 6px;
+    font-size: small;
+    color: var(--neutral4);
+}
+
+.chartAbLegend
+{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    font-size: small;
+    font-variant-numeric: tabular-nums;
+}
+
+.chartAbLine
+{
+    display: inline-block;
+    width: 22px;
+    margin-right: 6px;
+    vertical-align: middle;
+    border-top: 2px solid var(--fontColor);
+}
+
+.chartAbLineDashed
+{
+    border-top-style: dashed;
 }
 
 .chartAxisPos

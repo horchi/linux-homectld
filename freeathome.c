@@ -128,7 +128,7 @@ int FreeAtHome::initDb(cDbConnection* connection)
 
    selectChannelByUuid->build("select ");
    selectChannelByUuid->bindAllOut();
-   selectChannelByUuid->build(" from %s where ", tableChannels->TableName());
+   selectChannelByUuid->build(" from %s where ", tableChannels->quotedTableName());
    selectChannelByUuid->bind("UUID", cDBS::bndIn | cDBS::bndSet);
 
    status += selectChannelByUuid->prepare();

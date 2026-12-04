@@ -5,8 +5,8 @@
  *
  */
 
-#define _VERSION     "0.1.100"
-#define VERSION_DATE "03.12.2026"
+#define _VERSION     "0.1.101"
+#define VERSION_DATE "04.12.2026"
 
 #ifdef GIT_REV
 #  define VERSION _VERSION "-GIT" GIT_REV
@@ -16,6 +16,9 @@
 
 /*
  * ----------------------------------------
+
+2026-12-04: version 0.1.101
+    - change: database: table and column names quoted in the SQL statements (MySQL reserved words like groups, function)
 
 2026-12-03: version 0.1.100
     - added: chart page: regexp filter of the sensor selection (title, type:address)

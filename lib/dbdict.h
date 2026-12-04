@@ -155,6 +155,7 @@ class cDbFieldDef : public cDbService
       const char* getDescription()   { return description; }
       const char* getDbDescription() { return dbdescription; }
       const char* getDbName()        { return dbname; }
+      const char* getQuotedDbName()  { if (quotedDbName.empty() && dbname) quotedDbName = std::string("`") + dbname + "`"; return quotedDbName.c_str(); }
       int getSize()                  { return size; }
       FieldFormat getFormat()        { return format; }
       int getType()                  { return type; }
@@ -242,6 +243,7 @@ class cDbFieldDef : public cDbService
 
       char* name {};
       char* dbname {};
+      std::string quotedDbName;     // `dbname` - for SQL statements (MySQL reserved words)
       char* description {};
       char* dbdescription {};
       FieldFormat format {};
@@ -322,6 +324,21 @@ class cDbTableDef : public cDbService
       }
 
       const char* getName()            { return name; }
+      const char* getQuotedName()      // `name` or `schema`.`name`
+      {
+         if (quotedName.empty() && name)
+         {
+            std::string n {name};
+            size_t pos {n.find('.')};
+
+            if (pos == std::string::npos)
+               quotedName = "`" + n + "`";
+            else
+               quotedName = "`" + n.substr(0, pos) + "`.`" + n.substr(pos+1) + "`";
+         }
+
+         return quotedName.c_str();
+      }
 
       int hasName(const char* n)       { return strcasecmp(name, n) == 0; }
       int fieldCount()                 { return dfields.size(); }
@@ -412,6 +429,7 @@ class cDbTableDef : public cDbService
    private:
 
       char* name {};
+      std::string quotedName;       // `name` - for SQL statements (MySQL reserved words)
       std::vector<cDbIndexDef*> indices;
 
       // FiledDefs stored as list to have access via index

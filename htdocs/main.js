@@ -1089,6 +1089,9 @@ function dispatchMessage(message)
       if (currentPage == 'chart' && id == "chart") {                     // the charts page (a late answer of a dashboard widget has no 'sensors')
          drawCharts(jMessage.object);
       }
+      else if (currentPage == 'chart' && id == "chartab") {             // A/B comparison and trigger search of the charts page
+         abHandleData(jMessage.object);
+      }
       else if (currentPage == 'dashboard' && id == "chartwidget") {      // the dashboard widget
          drawChartWidget(jMessage.object);
       }

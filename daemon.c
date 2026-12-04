@@ -1111,8 +1111,8 @@ int HomeCtl::initScripts()
       {
          char* stmt {};
          asprintf(&stmt, "%s = %ld and %s = 'SC'",
-                  tableValueFacts->getField("ADDRESS")->getDbName(), tableValueFacts->getIntValue("ADDRESS"),
-                  tableValueFacts->getField("TYPE")->getDbName());
+                  tableValueFacts->getField("ADDRESS")->getQuotedDbName(), tableValueFacts->getIntValue("ADDRESS"),
+                  tableValueFacts->getField("TYPE")->getQuotedDbName());
          tell(eloScript, "Script: Removing value fact for script '%s'", path);
          tableValueFacts->deleteWhere("%s", stmt);
          free(stmt);
@@ -1407,6 +1407,7 @@ cDbFieldDef xmlTimeDef("XML_TIME", "xmltime", cDBS::ffAscii, 20, cDBS::ftData);
 cDbFieldDef rangeFromDef("RANGE_FROM", "rfrom", cDBS::ffDateTime, 0, cDBS::ftData);
 cDbFieldDef rangeToDef("RANGE_TO", "rto", cDBS::ffDateTime, 0, cDBS::ftData);
 cDbFieldDef avgValueDef("AVG_VALUE", "avalue", cDBS::ffFloat, 122, cDBS::ftData);
+cDbFieldDef minValueDef("MIN_VALUE", "nvalue", cDBS::ffFloat, 122, cDBS::ftData);
 cDbFieldDef maxValueDef("MAX_VALUE", "mvalue", cDBS::ffFloat, 122, cDBS::ftData);
 cDbFieldDef rangeEndDef("time", "time", cDBS::ffDateTime, 0, cDBS::ftData);
 cDbFieldDef segStartDef("SEG_START", "segstart", cDBS::ffAscii, 20, cDBS::ftData);
@@ -1561,7 +1562,7 @@ int HomeCtl::initDb()
 
    selectTableStatistic->build("select ");
    selectTableStatistic->bindAllOut();
-   selectTableStatistic->build(" from %s where ", tableTableStatistics->TableName());
+   selectTableStatistic->build(" from %s where ", tableTableStatistics->quotedTableName());
    selectTableStatistic->bind("SCHEMA", cDBS::bndIn | cDBS::bndSet);
    selectTableStatistic->build(" order by (data_length + index_length) desc");
 
@@ -1573,7 +1574,7 @@ int HomeCtl::initDb()
 
    selectActiveValueFacts->build("select ");
    selectActiveValueFacts->bindAllOut();
-   selectActiveValueFacts->build(" from %s where", tableValueFacts->TableName());
+   selectActiveValueFacts->build(" from %s where", tableValueFacts->quotedTableName());
    selectActiveValueFacts->build(" state = 'A' or record = 'A'");
    selectActiveValueFacts->build(" order by type, address");
 
@@ -1585,7 +1586,7 @@ int HomeCtl::initDb()
 
    selectValueFactsByType->build("select ");
    selectValueFactsByType->bindAllOut();
-   selectValueFactsByType->build(" from %s where ", tableValueFacts->TableName());
+   selectValueFactsByType->build(" from %s where ", tableValueFacts->quotedTableName());
    selectValueFactsByType->bind("TYPE", cDBS::bndIn | cDBS::bndSet);
 
    status += selectValueFactsByType->prepare();
@@ -1596,7 +1597,7 @@ int HomeCtl::initDb()
 
    selectValueFactsByTypeAndName->build("select ");
    selectValueFactsByTypeAndName->bindAllOut();
-   selectValueFactsByTypeAndName->build(" from %s where ", tableValueFacts->TableName());
+   selectValueFactsByTypeAndName->build(" from %s where ", tableValueFacts->quotedTableName());
    selectValueFactsByTypeAndName->bind("TYPE", cDBS::bndIn | cDBS::bndSet);
    selectValueFactsByTypeAndName->bind("NAME", cDBS::bndIn | cDBS::bndSet, " and ");
 
@@ -1608,7 +1609,7 @@ int HomeCtl::initDb()
 
    selectMaxValueFactsByType->build("select ");
    selectMaxValueFactsByType->bind("ADDRESS", cDBS::bndOut, "max(");
-   selectMaxValueFactsByType->build(") from %s where ", tableValueFacts->TableName());
+   selectMaxValueFactsByType->build(") from %s where ", tableValueFacts->quotedTableName());
    selectMaxValueFactsByType->bind("TYPE", cDBS::bndIn | cDBS::bndSet);
 
    status += selectMaxValueFactsByType->prepare();
@@ -1619,7 +1620,7 @@ int HomeCtl::initDb()
 
    selectAllValueFacts->build("select ");
    selectAllValueFacts->bindAllOut();
-   selectAllValueFacts->build(" from %s", tableValueFacts->TableName());
+   selectAllValueFacts->build(" from %s", tableValueFacts->quotedTableName());
 
    status += selectAllValueFacts->prepare();
 
@@ -1630,7 +1631,7 @@ int HomeCtl::initDb()
 
    selectAllConfig->build("select ");
    selectAllConfig->bindAllOut();
-   selectAllConfig->build(" from %s where ", tableConfig->TableName());
+   selectAllConfig->build(" from %s where ", tableConfig->quotedTableName());
    selectAllConfig->bind("OWNER", cDBS::bndIn | cDBS::bndSet);
    selectAllConfig->build(" order by ord, category, name");
 
@@ -1643,7 +1644,7 @@ int HomeCtl::initDb()
 
    selectAllUser->build("select ");
    selectAllUser->bindAllOut();
-   selectAllUser->build(" from %s", tableUsers->TableName());
+   selectAllUser->build(" from %s", tableUsers->quotedTableName());
 
    status += selectAllUser->prepare();
 
@@ -1654,7 +1655,7 @@ int HomeCtl::initDb()
 
    selectAllGroups->build("select ");
    selectAllGroups->bindAllOut();
-   selectAllGroups->build(" from %s", tableGroups->TableName());
+   selectAllGroups->build(" from %s", tableGroups->quotedTableName());
 
    status += selectAllGroups->prepare();
 
@@ -1665,7 +1666,7 @@ int HomeCtl::initDb()
 
    selectMaxTime->build("select ");
    selectMaxTime->bind("TIME", cDBS::bndOut, "max(");
-   selectMaxTime->build(") from %s", tableSamples->TableName());
+   selectMaxTime->build(") from %s", tableSamples->quotedTableName());
 
    status += selectMaxTime->prepare();
 
@@ -1676,7 +1677,7 @@ int HomeCtl::initDb()
 
    selectSensorMaxTime->build("select ");
    selectSensorMaxTime->bind("TIME", cDBS::bndOut, "max(");
-   selectSensorMaxTime->build(") from %s where ", tableSamples->TableName());
+   selectSensorMaxTime->build(") from %s where ", tableSamples->quotedTableName());
    selectSensorMaxTime->bind("TYPE", cDBS::bndIn | cDBS::bndSet);
    selectSensorMaxTime->bind("ADDRESS", cDBS::bndIn | cDBS::bndSet, " and ");
    selectSensorMaxTime->build(" having max(time) is not null");  // verhindert Rückgabe von NULL statt keiner row
@@ -1691,6 +1692,7 @@ int HomeCtl::initDb()
    rangeTo.setField(&rangeToDef);
    xmlTime.setField(&xmlTimeDef);
    avgValue.setField(&avgValueDef);
+   minValue.setField(&minValueDef);
    maxValue.setField(&maxValueDef);
    segStart.setField(&segStartDef);
    segEnd.setField(&segEndDef);
@@ -1705,8 +1707,9 @@ int HomeCtl::initDb()
    selectSamplesRange->bind("TYPE", cDBS::bndOut, ", ");
    selectSamplesRange->bindTextFree("date_format(time, '%Y-%m-%dT%H:%i')", &xmlTime, ", ", cDBS::bndOut);
    selectSamplesRange->bindTextFree("avg(value)", &avgValue, ", ", cDBS::bndOut);
+   selectSamplesRange->bindTextFree("min(value)", &minValue, ", ", cDBS::bndOut);
    selectSamplesRange->bindTextFree("max(value)", &maxValue, ", ", cDBS::bndOut);
-   selectSamplesRange->build(" from %s where aggregate in ('A', 'S') and ", tableSamples->TableName());
+   selectSamplesRange->build(" from %s where aggregate in ('A', 'S') and ", tableSamples->quotedTableName());
    selectSamplesRange->bind("ADDRESS", cDBS::bndIn | cDBS::bndSet);
    selectSamplesRange->bind("TYPE", cDBS::bndIn | cDBS::bndSet, " and ");
    selectSamplesRange->bindCmp(0, "TIME", &rangeFrom, ">=", " and ");
@@ -1727,8 +1730,9 @@ int HomeCtl::initDb()
    selectSamplesRange60->bind("TYPE", cDBS::bndOut, ", ");
    selectSamplesRange60->bindTextFree("date_format(time, '%Y-%m-%dT%H:%i')", &xmlTime, ", ", cDBS::bndOut);
    selectSamplesRange60->bindTextFree("avg(value)", &avgValue, ", ", cDBS::bndOut);
+   selectSamplesRange60->bindTextFree("min(value)", &minValue, ", ", cDBS::bndOut);
    selectSamplesRange60->bindTextFree("max(value)", &maxValue, ", ", cDBS::bndOut);
-   selectSamplesRange60->build(" from %s where aggregate in ('A', 'S') and ", tableSamples->TableName());
+   selectSamplesRange60->build(" from %s where aggregate in ('A', 'S') and ", tableSamples->quotedTableName());
    selectSamplesRange60->bind("ADDRESS", cDBS::bndIn | cDBS::bndSet);
    selectSamplesRange60->bind("TYPE", cDBS::bndIn | cDBS::bndSet, " and ");
    selectSamplesRange60->bindCmp(0, "TIME", &rangeFrom, ">=", " and ");
@@ -1749,8 +1753,9 @@ int HomeCtl::initDb()
    selectSamplesRange360->bind("TYPE", cDBS::bndOut, ", ");
    selectSamplesRange360->bindTextFree("date_format(time, '%Y-%m-%dT%H:%i')", &xmlTime, ", ", cDBS::bndOut);
    selectSamplesRange360->bindTextFree("avg(value)", &avgValue, ", ", cDBS::bndOut);
+   selectSamplesRange360->bindTextFree("min(value)", &minValue, ", ", cDBS::bndOut);
    selectSamplesRange360->bindTextFree("max(value)", &maxValue, ", ", cDBS::bndOut);
-   selectSamplesRange360->build(" from %s where aggregate in ('A', 'S') and ", tableSamples->TableName());
+   selectSamplesRange360->build(" from %s where aggregate in ('A', 'S') and ", tableSamples->quotedTableName());
    selectSamplesRange360->bind("ADDRESS", cDBS::bndIn | cDBS::bndSet);
    selectSamplesRange360->bind("TYPE", cDBS::bndIn | cDBS::bndSet, " and ");
    selectSamplesRange360->bindCmp(0, "TIME", &rangeFrom, ">=", " and ");
@@ -1780,7 +1785,7 @@ int HomeCtl::initDb()
    selectSamplesSegments->build(" from (select time, value, %s state,", segState);
    selectSamplesSegments->build(" case when lag(%s) over (order by time) <=> %s", segState, segState);
    selectSamplesSegments->build(" and timestampdiff(second, lag(time) over (order by time), time) <= 1200 then 0 else 1 end chg");
-   selectSamplesSegments->build(" from %s where aggregate in ('A', 'S') and ", tableSamples->TableName());
+   selectSamplesSegments->build(" from %s where aggregate in ('A', 'S') and ", tableSamples->quotedTableName());
    selectSamplesSegments->bind("ADDRESS", cDBS::bndIn | cDBS::bndSet);
    selectSamplesSegments->bind("TYPE", cDBS::bndIn | cDBS::bndSet, " and ");
    selectSamplesSegments->bindCmp(0, "TIME", &rangeFrom, ">=", " and ");
@@ -1814,7 +1819,7 @@ int HomeCtl::initDb()
       selectSamplesBar[u]->bindTextFree(expr, &xmlTime, ", ", cDBS::bndOut);
       selectSamplesBar[u]->bindTextFree("avg(value)", &avgValue, ", ", cDBS::bndOut);
       selectSamplesBar[u]->bindTextFree("max(value)", &maxValue, ", ", cDBS::bndOut);
-      selectSamplesBar[u]->build(" from %s where aggregate in ('A', 'S') and ", tableSamples->TableName());
+      selectSamplesBar[u]->build(" from %s where aggregate in ('A', 'S') and ", tableSamples->quotedTableName());
       selectSamplesBar[u]->bind("ADDRESS", cDBS::bndIn | cDBS::bndSet);
       selectSamplesBar[u]->bind("TYPE", cDBS::bndIn | cDBS::bndSet, " and ");
       selectSamplesBar[u]->bindCmp(0, "TIME", &rangeFrom, ">=", " and ");
@@ -1835,7 +1840,7 @@ int HomeCtl::initDb()
       selectSamplesBarDayMax[u]->bindTextFree(expr, &xmlTime, ", ", cDBS::bndOut);
       selectSamplesBarDayMax[u]->bindTextFree("sum(value)", &maxValue, ", ", cDBS::bndOut);
       selectSamplesBarDayMax[u]->build(" from (select address, type, min(time) time, max(value) value from %s where aggregate in ('A', 'S') and ",
-                                       tableSamples->TableName());
+                                       tableSamples->quotedTableName());
       selectSamplesBarDayMax[u]->bind("ADDRESS", cDBS::bndIn | cDBS::bndSet);
       selectSamplesBarDayMax[u]->bind("TYPE", cDBS::bndIn | cDBS::bndSet, " and ");
       selectSamplesBarDayMax[u]->bindCmp(0, "TIME", &rangeFrom, ">=", " and ");
@@ -1853,7 +1858,7 @@ int HomeCtl::initDb()
 
    selectAllIoStates->build("select ");
    selectAllIoStates->bindAllOut();
-   selectAllIoStates->build(" from %s", tableIoStates->TableName());
+   selectAllIoStates->build(" from %s", tableIoStates->quotedTableName());
 
    status += selectAllIoStates->prepare();
 
@@ -1865,7 +1870,7 @@ int HomeCtl::initDb()
 
    selectSensorAlerts->build("select ");
    selectSensorAlerts->bindAllOut();
-   selectSensorAlerts->build(" from %s where state = 'A'", tableSensorAlert->TableName());
+   selectSensorAlerts->build(" from %s where state = 'A'", tableSensorAlert->quotedTableName());
    selectSensorAlerts->bind("KIND", cDBS::bndIn | cDBS::bndSet, " and ");
 
    status += selectSensorAlerts->prepare();
@@ -1876,7 +1881,7 @@ int HomeCtl::initDb()
 
    selectAllSensorAlerts->build("select ");
    selectAllSensorAlerts->bindAllOut();
-   selectAllSensorAlerts->build(" from %s", tableSensorAlert->TableName());
+   selectAllSensorAlerts->build(" from %s", tableSensorAlert->quotedTableName());
 
    status += selectAllSensorAlerts->prepare();
 
@@ -1895,7 +1900,7 @@ int HomeCtl::initDb()
    selectSampleInRange->bind("TYPE", cDBS::bndOut, ", ");
    selectSampleInRange->bind("TIME", cDBS::bndOut, ", ");
    selectSampleInRange->bind("VALUE", cDBS::bndOut, ", ");
-   selectSampleInRange->build(" from %s where ", tableSamples->TableName());
+   selectSampleInRange->build(" from %s where ", tableSamples->quotedTableName());
    selectSampleInRange->bind("ADDRESS", cDBS::bndIn | cDBS::bndSet);
    selectSampleInRange->bind("TYPE", cDBS::bndIn | cDBS::bndSet, " and ");
    selectSampleInRange->bindCmp(0, &rangeEnd, "<=", " and ");
@@ -1910,7 +1915,7 @@ int HomeCtl::initDb()
 
    selectDashboards->build("select ");
    selectDashboards->bindAllOut();
-   selectDashboards->build(" from %s order by ord", tableDashboards->TableName());
+   selectDashboards->build(" from %s order by ord", tableDashboards->quotedTableName());
 
    status += selectDashboards->prepare();
 
@@ -1920,7 +1925,7 @@ int HomeCtl::initDb()
 
    selectDashboardById->build("select ");
    selectDashboardById->bind("ID", cDBS::bndOut);
-   selectDashboardById->build(" from %s where ", tableDashboards->TableName());
+   selectDashboardById->build(" from %s where ", tableDashboards->quotedTableName());
    selectDashboardById->bind("TITLE", cDBS::bndIn | cDBS::bndSet);
 
    status += selectDashboardById->prepare();
@@ -1931,7 +1936,7 @@ int HomeCtl::initDb()
 
    selectDashboardWidgetsFor->build("select ");
    selectDashboardWidgetsFor->bindAllOut();
-   selectDashboardWidgetsFor->build(" from %s where ", tableDashboardWidgets->TableName());
+   selectDashboardWidgetsFor->build(" from %s where ", tableDashboardWidgets->quotedTableName());
    selectDashboardWidgetsFor->bind("DASHBOARDID", cDBS::bndIn | cDBS::bndSet);
    selectDashboardWidgetsFor->build(" order by ord");
 
@@ -1943,7 +1948,7 @@ int HomeCtl::initDb()
 
    selectHaspPages->build("select ");
    selectHaspPages->bindAllOut();
-   selectHaspPages->build(" from %s order by ord", tableHaspPages->TableName());
+   selectHaspPages->build(" from %s order by ord", tableHaspPages->quotedTableName());
 
    status += selectHaspPages->prepare();
 
@@ -1953,7 +1958,7 @@ int HomeCtl::initDb()
 
    selectAllHtmlWidgets->build("select ");
    selectAllHtmlWidgets->bindAllOut();
-   selectAllHtmlWidgets->build(" from %s order by name", tableHtmlWidgets->TableName());
+   selectAllHtmlWidgets->build(" from %s order by name", tableHtmlWidgets->quotedTableName());
 
    status += selectAllHtmlWidgets->prepare();
 
@@ -1964,7 +1969,7 @@ int HomeCtl::initDb()
 
    selectGpsTours->build("select ");
    selectGpsTours->bindAllOut();
-   selectGpsTours->build(" from %s order by starttime desc", tableGpsTours->TableName());
+   selectGpsTours->build(" from %s order by starttime desc", tableGpsTours->quotedTableName());
 
    status += selectGpsTours->prepare();
 
@@ -1974,7 +1979,7 @@ int HomeCtl::initDb()
 
    selectGpsTourEvents->build("select ");
    selectGpsTourEvents->bindAllOut();
-   selectGpsTourEvents->build(" from %s where ", tableGpsTourEvents->TableName());
+   selectGpsTourEvents->build(" from %s where ", tableGpsTourEvents->quotedTableName());
    selectGpsTourEvents->bind("TOURID", cDBS::bndIn | cDBS::bndSet);
    selectGpsTourEvents->build(" order by time");
 
@@ -1986,7 +1991,7 @@ int HomeCtl::initDb()
 
    selectGpsFuelEvents->build("select ");
    selectGpsFuelEvents->bindAllOut();
-   selectGpsFuelEvents->build(" from %s where type = 'fuel' order by time", tableGpsTourEvents->TableName());
+   selectGpsFuelEvents->build(" from %s where type = 'fuel' order by time", tableGpsTourEvents->quotedTableName());
 
    status += selectGpsFuelEvents->prepare();
 
@@ -1997,7 +2002,7 @@ int HomeCtl::initDb()
 
    selectActivities->build("select ");
    selectActivities->bindAllOut();
-   selectActivities->build(" from %s order by starttime desc", tableActivities->TableName());
+   selectActivities->build(" from %s order by starttime desc", tableActivities->quotedTableName());
 
    status += selectActivities->prepare();
 
@@ -2007,7 +2012,7 @@ int HomeCtl::initDb()
 
    selectActivityTrackIds->build("select ");
    selectActivityTrackIds->bind("GARMINID", cDBS::bndOut);
-   selectActivityTrackIds->build(" from %s where track is not null and track <> ''", tableActivityTracks->TableName());
+   selectActivityTrackIds->build(" from %s where track is not null and track <> ''", tableActivityTracks->quotedTableName());
 
    status += selectActivityTrackIds->prepare();
 
@@ -2022,7 +2027,7 @@ int HomeCtl::initDb()
    selectGpsTourSamples->build("select ");
    selectGpsTourSamples->bind("TIME", cDBS::bndOut);
    selectGpsTourSamples->bind("TEXT", cDBS::bndOut, ", ");
-   selectGpsTourSamples->build(" from %s where ", tableSamples->TableName());
+   selectGpsTourSamples->build(" from %s where ", tableSamples->quotedTableName());
    selectGpsTourSamples->bind("ADDRESS", cDBS::bndIn | cDBS::bndSet);
    selectGpsTourSamples->bind("TYPE", cDBS::bndIn | cDBS::bndSet, " and ");
    selectGpsTourSamples->bind("AGGREGATE", cDBS::bndIn | cDBS::bndSet, " and ");
@@ -2038,7 +2043,7 @@ int HomeCtl::initDb()
 
    selectHaspPageWidgetsFor->build("select ");
    selectHaspPageWidgetsFor->bindAllOut();
-   selectHaspPageWidgetsFor->build(" from %s where ", tableHaspPageWidgets->TableName());
+   selectHaspPageWidgetsFor->build(" from %s where ", tableHaspPageWidgets->quotedTableName());
    selectHaspPageWidgetsFor->bind("PAGEID", cDBS::bndIn | cDBS::bndSet);
    selectHaspPageWidgetsFor->build(" order by pos");
 
@@ -2050,7 +2055,7 @@ int HomeCtl::initDb()
 
    selectSchemaConfByState->build("select ");
    selectSchemaConfByState->bindAllOut();
-   selectSchemaConfByState->build(" from %s where ", tableSchemaConf->TableName());
+   selectSchemaConfByState->build(" from %s where ", tableSchemaConf->quotedTableName());
    selectSchemaConfByState->bind("STATE", cDBS::bndIn | cDBS::bndSet);
 
    status += selectSchemaConfByState->prepare();
@@ -2061,7 +2066,7 @@ int HomeCtl::initDb()
 
    selectAllSchemaConf->build("select ");
    selectAllSchemaConf->bindAllOut();
-   selectAllSchemaConf->build(" from %s", tableSchemaConf->TableName());
+   selectAllSchemaConf->build(" from %s", tableSchemaConf->quotedTableName());
 
    status += selectAllSchemaConf->prepare();
 
@@ -2072,11 +2077,11 @@ int HomeCtl::initDb()
 
    int gCount {0};
 
-   if (connection->query(gCount, "select * from groups") == success)
+   if (connection->query(gCount, "select * from `groups`") == success)
    {
       if (!gCount)
       {
-         connection->query("insert into groups set name='Heizung'");
+         connection->query("insert into `groups` set name='Heizung'");
          connection->query("update valuefacts set groupid = 1 where groupid is null or groupid = 0");
       }
    }
@@ -2087,7 +2092,7 @@ int HomeCtl::initDb()
 
    selectHomeMaticByUuid->build("select ");
    selectHomeMaticByUuid->bindAllOut();
-   selectHomeMaticByUuid->build(" from %s where ", tableHomeMatic->TableName());
+   selectHomeMaticByUuid->build(" from %s where ", tableHomeMatic->quotedTableName());
    selectHomeMaticByUuid->bind("UUID", cDBS::bndIn | cDBS::bndSet);
 
    status += selectHomeMaticByUuid->prepare();
@@ -2096,7 +2101,7 @@ int HomeCtl::initDb()
 
    selectAllHomeMatic->build("select ");
    selectAllHomeMatic->bindAllOut();
-   selectAllHomeMatic->build(" from %s", tableHomeMatic->TableName());
+   selectAllHomeMatic->build(" from %s", tableHomeMatic->quotedTableName());
 
    status += selectAllHomeMatic->prepare();
 
@@ -2106,7 +2111,7 @@ int HomeCtl::initDb()
 
    selectP4ErrorByKey->build("select ");
    selectP4ErrorByKey->bindAllOut();
-   selectP4ErrorByKey->build(" from %s where ", tableP4Errors->TableName());
+   selectP4ErrorByKey->build(" from %s where ", tableP4Errors->quotedTableName());
    selectP4ErrorByKey->bind("NUMBER", cDBS::bndIn | cDBS::bndSet);
    selectP4ErrorByKey->bind("TIME1", cDBS::bndIn | cDBS::bndSet, " and ");
 
@@ -2117,11 +2122,11 @@ int HomeCtl::initDb()
    selectP4PendingErrors->build("select ");
    selectP4PendingErrors->bindAllOut();
    selectP4PendingErrors->build(" from %s where %s <> 'quittiert' and (%s <= 0 or %s is null) order by %s",
-                                tableP4Errors->TableName(),
-                                tableP4Errors->getField("STATE")->getDbName(),
-                                tableP4Errors->getField("MAILCNT")->getDbName(),
-                                tableP4Errors->getField("MAILCNT")->getDbName(),
-                                tableP4Errors->getField("TIME1")->getDbName());
+                                tableP4Errors->quotedTableName(),
+                                tableP4Errors->getField("STATE")->getQuotedDbName(),
+                                tableP4Errors->getField("MAILCNT")->getQuotedDbName(),
+                                tableP4Errors->getField("MAILCNT")->getQuotedDbName(),
+                                tableP4Errors->getField("TIME1")->getQuotedDbName());
 
    status += selectP4PendingErrors->prepare();
 
@@ -2129,8 +2134,8 @@ int HomeCtl::initDb()
 
    selectAllP4Errors->build("select ");
    selectAllP4Errors->bindAllOut();
-   selectAllP4Errors->build(" from %s order by %s desc", tableP4Errors->TableName(),
-                            tableP4Errors->getField("TIME1")->getDbName());
+   selectAllP4Errors->build(" from %s order by %s desc", tableP4Errors->quotedTableName(),
+                            tableP4Errors->getField("TIME1")->getQuotedDbName());
 
    status += selectAllP4Errors->prepare();
 
@@ -2138,8 +2143,8 @@ int HomeCtl::initDb()
 
    selectAllP4Pellets->build("select ");
    selectAllP4Pellets->bindAllOut();
-   selectAllP4Pellets->build(" from %s order by %s", tableP4Pellets->TableName(),
-                             tableP4Pellets->getField("TIME")->getDbName());
+   selectAllP4Pellets->build(" from %s order by %s", tableP4Pellets->quotedTableName(),
+                             tableP4Pellets->getField("TIME")->getQuotedDbName());
 
    status += selectAllP4Pellets->prepare();
 
@@ -2150,12 +2155,12 @@ int HomeCtl::initDb()
    selectP4StateSamples->build("select ");
    selectP4StateSamples->bindAllOut();
    selectP4StateSamples->build(" from %s where %s = 'P4UD' and %s = 1 and %s is not null and date(%s) = curdate() order by %s",
-                               tableSamples->TableName(),
-                               tableSamples->getField("TYPE")->getDbName(),
-                               tableSamples->getField("ADDRESS")->getDbName(),
-                               tableSamples->getField("TEXT")->getDbName(),
-                               tableSamples->getField("TIME")->getDbName(),
-                               tableSamples->getField("TIME")->getDbName());
+                               tableSamples->quotedTableName(),
+                               tableSamples->getField("TYPE")->getQuotedDbName(),
+                               tableSamples->getField("ADDRESS")->getQuotedDbName(),
+                               tableSamples->getField("TEXT")->getQuotedDbName(),
+                               tableSamples->getField("TIME")->getQuotedDbName(),
+                               tableSamples->getField("TIME")->getQuotedDbName());
 
    status += selectP4StateSamples->prepare();
 
@@ -2412,7 +2417,7 @@ int HomeCtl::htmlWidgetDefaultsToWidgets(long snippetId, json_t* jOld, json_t* j
 
    select->build("select ");
    select->bindAllOut();
-   select->build(" from %s", tableDashboardWidgets->TableName());
+   select->build(" from %s", tableDashboardWidgets->quotedTableName());
 
    if (select->prepare() != success)
    {

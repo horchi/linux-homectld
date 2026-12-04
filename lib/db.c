@@ -268,14 +268,14 @@ int cDbStatement::bind(cDbValue* value, int mode, const char* delim)
    if (mode & bndIn)
    {
       if (mode & bndSet)
-         stmtTxt += value->getDbName() + std::string(" =");
+         stmtTxt += value->getQuotedDbName() + std::string(" =");
 
       stmtTxt += " ?";
       appendBinding(value, bndIn);
    }
    else if (mode & bndOut)
    {
-      stmtTxt += value->getDbName();
+      stmtTxt += value->getQuotedDbName();
       appendBinding(value, bndOut);
    }
 
@@ -308,7 +308,7 @@ int cDbStatement::bindCmp(const char* ctable, cDbValue* value,
    if (delim)  build("%s", delim);
    if (ctable) build("%s.", ctable);
 
-   build("%s%s %s ?", bindPrefix ? bindPrefix : "", value->getDbName(), comp);
+   build("%s%s %s ?", bindPrefix ? bindPrefix : "", value->getQuotedDbName(), comp);
 
    appendBinding(value, bndIn);
 
@@ -330,7 +330,7 @@ int cDbStatement::bindCmp(const char* ctable, cDbFieldDef* field, cDbValue* valu
    if (delim)  build("%s", delim);
    if (ctable) build("%s.", ctable);
 
-   build("%s%s %s ?", bindPrefix ? bindPrefix : "", vf->getDbName(), comp);
+   build("%s%s %s ?", bindPrefix ? bindPrefix : "", vf->getQuotedDbName(), comp);
 
    appendBinding(vv, bndIn);
 
@@ -352,7 +352,7 @@ int cDbStatement::bindCmp(const char* ctable, const char* fname, cDbValue* value
    if (delim)  build("%s", delim);
    if (ctable) build("%s.", ctable);
 
-   build("%s%s %s ?", bindPrefix ? bindPrefix : "", vf->getDbName(), comp);
+   build("%s%s %s ?", bindPrefix ? bindPrefix : "", vf->getQuotedDbName(), comp);
 
    appendBinding(vv, bndIn);
 
@@ -420,7 +420,7 @@ int cDbStatement::bindInChar(const char* ctable, const char* fname,
          bindPrefix ? bindPrefix : "",
          ctable ? ctable : "",
          ctable ? "." : "",
-         vf->getDbName());
+         vf->getQuotedDbName());
 
    appendBinding(vv, bndIn);
 
@@ -759,7 +759,7 @@ int cDbTable::init(int allowAlter)
    for (f = tableDef->dfields.begin(); f != tableDef->dfields.end(); f++)
       stmtSelect->bind(f->second, bndOut, n++ ? ", " : "");
 
-   stmtSelect->build(" from %s ", TableName());
+   stmtSelect->build(" from %s ", quotedTableName());
 
    n = 0;
 
@@ -786,7 +786,7 @@ int cDbTable::init(int allowAlter)
 
       stmtInsert = new cDbStatement(this);
 
-      stmtInsert->build("insert into %s set ", TableName());
+      stmtInsert->build("insert into %s set ", quotedTableName());
 
       n = 0;
 
@@ -810,7 +810,7 @@ int cDbTable::init(int allowAlter)
 
       stmtUpdate = new cDbStatement(this);
 
-      stmtUpdate->build("update %s set ", TableName());
+      stmtUpdate->build("update %s set ", quotedTableName());
 
       n = 0;
 
@@ -1016,8 +1016,8 @@ int cDbTable::alterModifyField(cDbFieldDef* def)
    // alter table events modify column guest varchar(50)
 
    asprintf(&statement, "alter table %s modify column %s %s comment '%s' %s %s%s%s",
-            TableName(),
-            def->getDbName(),
+            quotedTableName(),
+            def->getQuotedDbName(),
             def->toColumnFormat(colType),
             def->getDbDescription(),
             def->getType() & ftAutoinc ? " not null auto_increment " : "",
@@ -1051,8 +1051,8 @@ int cDbTable::alterAddField(cDbFieldDef* def)
 
    // alter table channelmap add column ord int(11) [after source]
 
-   statement = std::string("alter table ") + TableName() + std::string(" add column ")
-      + def->getDbName() + std::string(" ") + def->toColumnFormat(colType);
+   statement = std::string("alter table ") + quotedTableName() + std::string(" add column ")
+      + def->getQuotedDbName() + std::string(" ") + def->toColumnFormat(colType);
 
    if (def->getFormat() != ffMlob)
    {
@@ -1066,7 +1066,7 @@ int cDbTable::alterAddField(cDbFieldDef* def)
       statement += std::string(" comment '") + def->getDbDescription() + std::string("'");
 
    if (def->getIndex() > 0)
-      statement += std::string(" after ") + getField(def->getIndex()-1)->getDbName();
+      statement += std::string(" after ") + getField(def->getIndex()-1)->getQuotedDbName();
 
    tell(eloDetail, "Execute [%s]", statement.c_str());
 
@@ -1088,7 +1088,7 @@ int cDbTable::alterDropField(const char* name)
 
    // alter table channelmap add column ord int(11) [after source]
 
-   asprintf(&statement, "alter table %s drop column %s", TableName(), name);
+   asprintf(&statement, "alter table %s drop column `%s`", quotedTableName(), name);
 
    tell(eloDetail, "Execute [%s]", statement);
 
@@ -1134,7 +1134,7 @@ int cDbTable::createTable()
 
    // build 'create' statement ...
 
-   statement = std::string("create table ") + TableName() + std::string("(");
+   statement = std::string("create table ") + quotedTableName() + std::string("(");
 
    for (int i = 0; i < fieldCount(); i++)
    {
@@ -1142,7 +1142,7 @@ int cDbTable::createTable()
 
       if (i) statement += std::string(", ");
 
-      statement += std::string(getField(i)->getDbName()) + " " + std::string(getField(i)->toColumnFormat(colType));
+      statement += std::string(getField(i)->getQuotedDbName()) + " " + std::string(getField(i)->toColumnFormat(colType));
 
       if (getField(i)->getFormat() != ffMlob)
       {
@@ -1163,7 +1163,7 @@ int cDbTable::createTable()
       if (getField(i)->getType() & ftPrimary)
       {
          if (n++) aKey += std::string(", ");
-         aKey += std::string(getField(i)->getDbName()) + " DESC";
+         aKey += std::string(getField(i)->getQuotedDbName()) + " DESC";
       }
    }
 
@@ -1181,7 +1181,7 @@ int cDbTable::createTable()
       if (getField(i)->getType() & ftAutoinc && !(getField(i)->getType() & ftPrimary))
       {
          if (n++) aKey += std::string(", ");
-         aKey += std::string(getField(i)->getDbName()) + " DESC";
+         aKey += std::string(getField(i)->getQuotedDbName()) + " DESC";
       }
    }
 
@@ -1240,7 +1240,7 @@ int cDbTable::createIndices()
          // create index
 
          statement = "create index " + idxName;
-         statement += " on " + std::string(TableName()) + "(";
+         statement += " on " + std::string(quotedTableName()) + "(";
 
          int n = 0;
 
@@ -1251,7 +1251,7 @@ int cDbTable::createIndices()
             if (fld)
             {
                if (n++) statement += std::string(", ");
-               statement += fld->getDbName();
+               statement += fld->getQuotedDbName();
             }
          }
 
@@ -1299,7 +1299,7 @@ int cDbTable::checkIndex(const char* idxName, int& fieldCount)
 
    fieldCount = 0;
 
-   if (connection->query("show index from %s", TableName()) != success)
+   if (connection->query("show index from %s", quotedTableName()) != success)
    {
       connection->errorSql(getConnection(), "checkIndex()", 0);
 
@@ -1471,7 +1471,7 @@ int cDbTable::deleteWhere(const char* where, ...)
    va_start(more, where);
    vasprintf(&tmp, where, more);
 
-   stmt = "delete from " + std::string(TableName()) + " where " + std::string(tmp);
+   stmt = "delete from " + std::string(quotedTableName()) + " where " + std::string(tmp);
 
    free(tmp);
 
@@ -1497,9 +1497,9 @@ int cDbTable::countWhere(const char* where, int& count, const char* what)
       what = "count(1)";
 
    if (!isEmpty(where))
-      tmp = "select " + std::string(what) + " from " + std::string(TableName()) + " where " + std::string(where);
+      tmp = "select " + std::string(what) + " from " + std::string(quotedTableName()) + " where " + std::string(where);
    else
-      tmp = "select " + std::string(what) + " from " + std::string(TableName());
+      tmp = "select " + std::string(what) + " from " + std::string(quotedTableName());
 
    if (connection->query("%s", tmp.c_str()))
       return connection->errorSql(connection, "countWhere()", 0, tmp.c_str());
@@ -1525,12 +1525,12 @@ int cDbTable::truncate()
 {
    std::string tmp;
 
-   tmp = "delete from " + std::string(TableName());
+   tmp = "delete from " + std::string(quotedTableName());
 
    if (connection->query("%s", tmp.c_str()))
       return connection->errorSql(connection, "truncate() 'delete from'", 0, tmp.c_str());
 
-   tmp = "truncate table " + std::string(TableName());
+   tmp = "truncate table " + std::string(quotedTableName());
 
    if (connection->query("%s", tmp.c_str()))
       return connection->errorSql(connection, "truncate()", 0, tmp.c_str());

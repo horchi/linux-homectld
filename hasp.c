@@ -1521,8 +1521,8 @@ int HomeCtl::storeHaspPages(json_t* obj, long client)
          if (strcmp(pageAction, "delete") == 0)
          {
             tell(eloDebugWebSock, "Debug: HASP: Deleting page '%ld'", pageId);
-            tableHaspPages->deleteWhere("%s = %ld", tableHaspPages->getField("ID")->getDbName(), pageId);
-            tableHaspPageWidgets->deleteWhere("%s = %ld", tableHaspPageWidgets->getField("PAGEID")->getDbName(), pageId);
+            tableHaspPages->deleteWhere("%s = %ld", tableHaspPages->getField("ID")->getQuotedDbName(), pageId);
+            tableHaspPageWidgets->deleteWhere("%s = %ld", tableHaspPageWidgets->getField("PAGEID")->getQuotedDbName(), pageId);
             continue;
          }
 
@@ -1607,7 +1607,7 @@ int HomeCtl::storeHaspPages(json_t* obj, long client)
          // the options are rebuilt on every store: defaults of the dashboard widget / valuefacts
          // overlayed by the explicit settings of the WEBIF (type, symbol, title)
 
-         tableHaspPageWidgets->deleteWhere("%s = %ld", tableHaspPageWidgets->getField("PAGEID")->getDbName(), pageId);
+         tableHaspPageWidgets->deleteWhere("%s = %ld", tableHaspPageWidgets->getField("PAGEID")->getQuotedDbName(), pageId);
 
          const char* posStr {};
          json_t* jWidget {};

@@ -91,7 +91,7 @@ int Deconz::initDb(cDbConnection* connection)
    selectLightByUuid->build("select ");
    selectLightByUuid->bindAllOut();
    selectLightByUuid->bind("INSSP", cDBS::bndOut, ", ");     // meta field, not in bindAllOut() - knownSince()
-   selectLightByUuid->build(" from %s where ", tableDeconzLights->TableName());
+   selectLightByUuid->build(" from %s where ", tableDeconzLights->quotedTableName());
    selectLightByUuid->bind("UUID", cDBS::bndIn | cDBS::bndSet);
 
    status += selectLightByUuid->prepare();
@@ -103,7 +103,7 @@ int Deconz::initDb(cDbConnection* connection)
    selectSensorByUuid->build("select ");
    selectSensorByUuid->bindAllOut();
    selectSensorByUuid->bind("INSSP", cDBS::bndOut, ", ");     // meta field, not in bindAllOut() - knownSince()
-   selectSensorByUuid->build(" from %s where ", tableDeconzSensors->TableName());
+   selectSensorByUuid->build(" from %s where ", tableDeconzSensors->quotedTableName());
    selectSensorByUuid->bind("UUID", cDBS::bndIn | cDBS::bndSet);
 
    status += selectSensorByUuid->prepare();
@@ -998,7 +998,7 @@ void Deconz::forget(const char* kind, const char* uuid)
    table->setValue("UUID", uuid);
 
    if (select->find())
-      table->deleteWhere("%s = %ld", table->getField("ADDRESS")->getDbName(), table->getIntValue("ADDRESS"));
+      table->deleteWhere("%s = %ld", table->getField("ADDRESS")->getQuotedDbName(), table->getIntValue("ADDRESS"));
 
    select->freeResult();
    table->reset();

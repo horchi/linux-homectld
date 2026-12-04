@@ -1213,6 +1213,7 @@ class HomeCtl : public cWebInterface, public Service
       cDbValue gpsTourFrom;
       cDbValue gpsTourTo;
       cDbValue avgValue;
+      cDbValue minValue;
       cDbValue maxValue;
       cDbValue rangeEnd;
       cDbValue segStart;

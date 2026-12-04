@@ -468,7 +468,7 @@ int HomeCtl::gpsTourDelete(long id)
    tableSamples->deleteWhere("type = 'GPS' and aggregate = '%s' and time >= from_unixtime(%ld) and time <= from_unixtime(%ld)",
                              gpsTourAggregate, (long)start, (long)stop);
    tableGpsTourEvents->deleteWhere("tourid = %ld", id);
-   tableGpsTours->deleteWhere("%s = %ld", tableGpsTours->getField("ID")->getDbName(), id);
+   tableGpsTours->deleteWhere("%s = %ld", tableGpsTours->getField("ID")->getQuotedDbName(), id);
 
    tell(eloAlways, "GPS: Deleted tour %ld '%s'", id, name.c_str());
    gpsTourPushState();

@@ -72,7 +72,7 @@ int demoStatement()
    status += selectByCompTitle->bind("EventId", cDBS::bndOut);
    status += selectByCompTitle->bind("ChannelId", cDBS::bndOut, ", ");
    status += selectByCompTitle->bind("Title", cDBS::bndOut, ", ");
-   status += selectByCompTitle->build(" from %s where ", eventsDb->TableName());
+   status += selectByCompTitle->build(" from %s where ", eventsDb->quotedTableName());
    status += selectByCompTitle->bindCmp(0, eventsDb->getField("EventId"), 0, ">");
 
    status += selectByCompTitle->prepare();   // prepare statement
@@ -213,12 +213,12 @@ int joinDemo()
    selectAllImages->build(")");
    selectAllImages->clrBindPrefix();
    selectAllImages->build(" from %s r, %s i, %s e where ",
-                          imageRefDb->TableName(), imageDb->TableName(), eventsDb->TableName());
+                          imageRefDb->quotedTableName(), imageDb->quotedTableName(), eventsDb->quotedTableName());
    selectAllImages->build("e.%s = r.%s and i.%s = r.%s and (",
-                          "EventId",        // eventsEventId->getDbName(),
-                          imageRefDb->getField("EventId")->getDbName(),
+                          "EventId",        // eventsEventId->getQuotedDbName(),
+                          imageRefDb->getField("EventId")->getQuotedDbName(),
                           "imagename",      // direkt den DB Feldnamen verwenden -> nicht so schön da nicht dynamisch
-                          imageRefDb->getField("ImgName")->getDbName()); // ordentlich via dictionary übersetzt -> schön ;)
+                          imageRefDb->getField("ImgName")->getQuotedDbName()); // ordentlich via dictionary übersetzt -> schön ;)
    selectAllImages->bindCmp("i", &imageUpdSp, ">");
    selectAllImages->build(" or ");
    selectAllImages->bindCmp("r", imageRefDb->getField("UpdSp"), 0, ">");

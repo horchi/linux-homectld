@@ -1149,7 +1149,9 @@ int HomeCtl::performChartData(json_t* oObject, long client)
    const char* chartSensors {getStringFromJson(oObject, "sensors")};  // Kommata getrennte Liste der Sensoren
    const char* id {getStringFromJson(oObject, "id", "")};
 
-   // the id is one of {"chart" "chartwidget" "chartwidgetbar" "chartdialog"}
+   // the id is one of {"chart" "chartwidget" "chartwidgetbar" "chartdialog" "chartab"}
+   //   "chartab": A/B-Vergleich und Trigger-Suche der Chart-Seite, ohne Sensorliste, Lesezeichen und
+   //   ohne die Auswahl / den Zeitraum der Chart-Seite zu speichern
 
    bool widget {strcmp(id, "chart") != 0};
 
@@ -1261,7 +1263,8 @@ int HomeCtl::performChartData(json_t* oObject, long client)
       //   Code, ein Mittelwert ergäbe Zwischenwerte (7,5) die kein Zustand sind
 
       const SensorData* sd {getSensor(tableValueFacts->getStrValue("TYPE"), tableValueFacts->getIntValue("ADDRESS"))};
-      bool lanes {strcmp(id, "chart") == 0 || strcmp(id, "chartdialog") == 0 || strcmp(id, "chartwidget") == 0};
+      bool compare {strcmp(id, "chartab") == 0};
+      bool lanes {strcmp(id, "chart") == 0 || strcmp(id, "chartdialog") == 0 || strcmp(id, "chartwidget") == 0 || compare};
       bool text {lanes && sd && sd->kind == "text"};
       bool logical {lanes && !text && ((sd && sd->kind == "status") || tableValueFacts->hasValue("UNIT", "mov"))};
       bool duty {logical && range > 7};
@@ -1331,6 +1334,14 @@ int HomeCtl::performChartData(json_t* oObject, long client)
             json_object_set_new(oRow, "y", json_integer(maxValue.getFloatValue() > 0 ? 1 : 0));
          else if (tableValueFacts->hasValue("TYPE", "GPIO"))
             json_object_set_new(oRow, "y", json_integer(maxValue.getIntValue()*10));  // *10 for 'ditital' to better scale (bad workaround)
+         else if (compare)
+         {
+            // Trigger-Suche: Minimum und Maximum im Intervall, der Mittelwert allein verfehlt kurze Zustände
+
+            json_object_set_new(oRow, "y", json_real(avgValue.getFloatValue()));
+            json_object_set_new(oRow, "min", json_real(minValue.getFloatValue()));
+            json_object_set_new(oRow, "max", json_real(maxValue.getFloatValue()));
+         }
          else if (bar)
          {
             double v = barAgg == "avg" ? avgValue.getFloatValue() : maxValue.getFloatValue();
@@ -2162,8 +2173,8 @@ int HomeCtl::storeDashboards(json_t* obj, long client)
          {
             tell(eloDebugWebSock, "Debug: Deleting dashboard '%ld'", dashboardId);
 
-            tableDashboards->deleteWhere("%s = %ld", tableDashboards->getField("ID")->getDbName(), dashboardId);
-            tableDashboardWidgets->deleteWhere("%s = %ld", tableDashboardWidgets->getField("DASHBOARDID")->getDbName(), dashboardId);
+            tableDashboards->deleteWhere("%s = %ld", tableDashboards->getField("ID")->getQuotedDbName(), dashboardId);
+            tableDashboardWidgets->deleteWhere("%s = %ld", tableDashboardWidgets->getField("DASHBOARDID")->getQuotedDbName(), dashboardId);
             return done;
          }
 
@@ -2217,7 +2228,7 @@ int HomeCtl::storeDashboards(json_t* obj, long client)
             const json_t* jData {};
 
             tell(eloDebugWebSock, "Debug: Storing widgets of dashboard '%s'", dashboardTitle);
-            tableDashboardWidgets->deleteWhere("%s = %ld", tableDashboardWidgets->getField("DASHBOARDID")->getDbName(), dashboardId);
+            tableDashboardWidgets->deleteWhere("%s = %ld", tableDashboardWidgets->getField("DASHBOARDID")->getQuotedDbName(), dashboardId);
 
             int ord {0};
 
@@ -2327,7 +2338,7 @@ int HomeCtl::storeHtmlWidgets(json_t* obj, long client)
          return replyResult(fail, client, "Mitgelieferte Templates können nicht gelöscht werden");
 
       tell(eloDetail, "Deleting HTML widget (%ld)", id);
-      tableHtmlWidgets->deleteWhere("%s = %ld", tableHtmlWidgets->getField("ID")->getDbName(), id);
+      tableHtmlWidgets->deleteWhere("%s = %ld", tableHtmlWidgets->getField("ID")->getQuotedDbName(), id);
       message = "HTML Widget gelöscht";
    }
    else if (action == "store")

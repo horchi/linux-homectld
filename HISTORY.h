@@ -5,8 +5,8 @@
  *
  */
 
-#define _VERSION     "0.1.101"
-#define VERSION_DATE "04.12.2026"
+#define _VERSION     "0.1.102"
+#define VERSION_DATE "06.12.2026"
 
 #ifdef GIT_REV
 #  define VERSION _VERSION "-GIT" GIT_REV
@@ -16,6 +16,9 @@
 
 /*
  * ----------------------------------------
+
+2026-12-06: version 0.1.102
+    - bugfix: libwebsockets build from source with -DLWS_WITH_HTTP3=OFF (GnuTLS build failed on bookworm)
 
 2026-12-04: version 0.1.101
     - change: database: table and column names quoted in the SQL statements (MySQL reserved words like groups, function)

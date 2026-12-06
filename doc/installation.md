@@ -184,12 +184,15 @@ git clone https://github.com/warmcat/libwebsockets.git
 cd libwebsockets
 mkdir build
 cd build
-cmake .. -DLWS_WITHOUT_EXTENSIONS=OFF
+cmake .. -DLWS_WITHOUT_EXTENSIONS=OFF -DLWS_WITH_HTTP3=OFF
 make install
 ldconfig
 ```
 `-DLWS_WITHOUT_EXTENSIONS=OFF` enables the websocket extensions (needs `zlib1g-dev`), without it the
 default build has no permessage-deflate and the websocket traffic to the browser goes uncompressed.
+`-DLWS_WITH_HTTP3=OFF` is needed for the current `main`: with HTTP/3 (default on since 07/2026) it switches to
+GnuTLS, which fails to build with older GnuTLS versions (e.g. Debian bookworm, `gnutls_privkey_derive_secret`).
+homectld doesn't need HTTP/3. If a build directory exists from a failed build remove it first.
 
 **Note:** the libwebsockets versions 4.4.0 up to 4.5.8 (and `main` from 06/2025 to 08/2026) have a bug in
 permessage-deflate: compressed messages of the browser bigger than about 2 kB are dropped with

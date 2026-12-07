@@ -1555,356 +1555,47 @@ table.tableMultiCol td
 }
 
 /* ----------------------- */
-/* VDR FB */
+/* VDR - remote control of osd2web in an iframe (vdr.js), here only selection and power */
 
 .vdrContent
 {
-    position: relative;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
     height: 100%;
     margin: 0px 5px;
     box-sizing: border-box;
-    user-select: none;
-    -webkit-user-select: none;
-    -webkit-touch-callout: none;
 }
 
-/* now / next */
-
-.vdrPresent
-{
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    width: 100%;
-    max-width: 440px;
-    margin: 0px auto;
-    padding: 8px 12px;
-    box-sizing: border-box;
-    border-radius: 16px;
-    background-color: var(--background);
-    color: var(--fontColor);
-}
-
-.vdrChannel
-{
-    flex: none;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    min-width: 64px;
-    max-width: 30%;
-    text-align: center;
-}
-
-.vdrChannelLogo
-{
-    max-height: 40px;
-    max-width: 100%;
-    margin-bottom: 2px;
-    object-fit: contain;
-}
-
-.vdrChannelName
-{
-    font-size: 12px;
-    font-weight: bold;
-    color: var(--yellow);
-}
-
-.vdrEpg
-{
-    flex: 1;
-    min-width: 0;
-    font-size: 14px;
-}
-
-.vdrEpgLine
-{
-    display: flex;
-    gap: 8px;
-    white-space: nowrap;
-}
-
-.vdrTitle
-{
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-weight: bold;
-}
-
-.vdrEpgNext
-{
-    opacity: .65;
-}
-
-.vdrEpgNext .vdrTitle
-{
-    font-weight: normal;
-}
-
-.vdrShorttext
-{
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    font-size: 12px;
-    opacity: .75;
-}
-
-.vdrTime
-{
-    flex: none;
-    font-weight: bold;
-    color: var(--yellow);
-}
-
-.vdrProgress
-{
-    height: 3px;
-    margin: 5px 0px;
-    border-radius: 2px;
-    background-color: color-mix(in srgb, var(--fontColor) 18%, transparent);
-    overflow: hidden;
-}
-
-.vdrProgress > div
-{
-    width: 0%;
-    height: 100%;
-    background-color: var(--yellow);
-    transition: width .5s;
-}
-
-.vdrPresent { cursor: pointer; }
-
-/* EPG list, overlays the remote */
-
-.vdrEpgList
-{
-    position: absolute;
-    inset: 0px;
-    z-index: 5;
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    max-width: 900px;
-    margin: 0px auto;
-    box-sizing: border-box;
-    border-radius: 16px;
-    overflow: hidden;
-    background-color: var(--background);
-    color: var(--fontColor);
-    box-shadow: 0px 10px 30px rgba(0,0,0,.45);
-}
-
-.vdrEpgHead
-{
-    --rcKey: var(--neutral1);
-    --rcKeyActive: var(--neutral3);
-    --rcIcon: var(--fontColor);
-
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 10px;
-    border-bottom: 1px solid color-mix(in srgb, var(--fontColor) 15%, transparent);
-}
-
-.vdrEpgHead .vdrKey
-{
-    flex: none;
-    width: 38px;
-}
-
-.vdrEpgTitle
-{
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    font-size: 16px;
-    font-weight: bold;
-    color: var(--yellow);
-}
-
-.vdrEpgTitleLogo
-{
-    max-height: 28px;
-    max-width: 70px;
-    object-fit: contain;
-}
-
-.vdrEpgRows
-{
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-}
-
-.vdrEpgInfo
-{
-    padding: 20px;
-    text-align: center;
-    opacity: .65;
-}
-
-.vdrEpgDay
-{
-    position: sticky;
-    top: 0px;
-    z-index: 1;
-    padding: 4px 12px;
-    font-size: 12px;
-    font-weight: bold;
-    color: var(--yellow);
-    background-color: var(--neutral1);
-}
-
-.vdrEpgRow
-{
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 7px 12px;
-    border-bottom: 1px solid color-mix(in srgb, var(--fontColor) 8%, transparent);
-    font-size: 14px;
-    cursor: pointer;
-}
-
-.vdrEpgRow:active
-{
-    background-color: color-mix(in srgb, var(--fontColor) 12%, transparent);
-}
-
-.vdrEpgCurrent
-{
-    box-shadow: inset 3px 0px 0px var(--yellow);
-    background-color: color-mix(in srgb, var(--yellow) 8%, transparent);
-}
-
-.vdrEpgLogo
-{
-    flex: none;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    width: 64px;
-    min-height: 34px;
-    padding: 3px;
-    box-sizing: border-box;
-    border-radius: 8px;
-    background-color: color-mix(in srgb, var(--fontColor) 6%, transparent);
-    text-align: center;
-}
-
-.vdrEpgLogo img
-{
-    max-width: 100%;
-    max-height: 30px;
-    object-fit: contain;
-}
-
-.vdrEpgLogo span
-{
-    max-width: 100%;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    font-size: 10px;
-    opacity: .75;
-}
-
-.vdrEpgLogo img + span
-{
-    display: none;
-}
-
-.vdrEpgEvent
-{
-    flex: 1;
-    min-width: 0;
-}
-
-.vdrEpgEvent .vdrProgress
-{
-    margin: 4px 0px 0px 0px;
-}
-
-.vdrEpgList .vdrEpgRow:not(.vdrEpgRunning) .vdrTitle
-{
-    font-weight: normal;
-}
-
-.vdrEpgTimer
-{
-    flex: none;
-    display: flex;
-    margin-left: auto;
-    color: var(--red);
-}
-
-.vdrEpgTimer .vdrIcon
-{
-    width: 16px;
-    height: 16px;
-}
-
-.vdrEpgPartial
-{
-    opacity: .5;
-}
-
-.vdrRemote:not([data-state="online"]) .vdrEpgKey { opacity: .45; }
-
-/* remote body */
-
-.vdrRemote
+.vdrBar
 {
     --rcBody: var(--neutral0);
     --rcKey: var(--neutral1);
     --rcKeyActive: var(--neutral3);
     --rcIcon: var(--fontColor);
-    --rcAccent: var(--yellow);
 
-    flex: 1;
-    min-height: 0;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
     width: 100%;
     max-width: 440px;
     margin: 0px auto;
-    padding: 14px 16px;
+    padding: 0px 2%;
     box-sizing: border-box;
-
-    display: grid;
-    grid-template-columns: 1fr;
-    grid-template-rows: auto auto minmax(0, 3fr) minmax(0, 2fr) auto;
-    grid-template-areas: "head" "fn" "pad" "rock" "color";
-    row-gap: 12px;
-
-    border-radius: 34px;
-    background: linear-gradient(160deg,
-                                color-mix(in srgb, var(--rcBody) 85%, white),
-                                var(--rcBody) 40%,
-                                color-mix(in srgb, var(--rcBody) 80%, black));
-    box-shadow: 0px 10px 30px rgba(0,0,0,.45),
-                inset 0px 1px 0px rgba(255,255,255,.12),
-                inset 0px -2px 6px rgba(0,0,0,.35);
+    user-select: none;
+    -webkit-user-select: none;
 }
 
-/* keys */
+.vdrFrame
+{
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    border: none;
+    background: transparent;
+}
 
 .vdrKey
 {
@@ -1916,8 +1607,6 @@ table.tableMultiCol td
     color: var(--rcIcon);
     background: linear-gradient(180deg, color-mix(in srgb, var(--rcKey) 88%, white), var(--rcKey));
     box-shadow: 0px 3px 6px rgba(0,0,0,.35), inset 0px 1px 0px rgba(255,255,255,.10);
-    font-family: inherit;
-    font-weight: bold;
     cursor: pointer;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
@@ -1933,8 +1622,8 @@ table.tableMultiCol td
 
 .vdrIcon
 {
-    width: 46%;
-    height: 46%;
+    width: 55%;
+    height: 55%;
     fill: none;
     stroke: currentColor;
     stroke-width: 2.2;
@@ -1947,18 +1636,6 @@ table.tableMultiCol td
 {
     border-radius: 50%;
     aspect-ratio: 1;
-}
-
-/* head row: VDR selection, connection state and power */
-
-.vdrHeadRow
-{
-    grid-area: head;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 0px 2%;
 }
 
 .vdrSelectWrap
@@ -2025,271 +1702,22 @@ table.tableMultiCol td
 .vdrPower
 {
     flex: none;
-    width: clamp(38px, 12vmin, 48px);
+    width: 40px;
     color: var(--red);
 }
 
-.vdrRemote[data-state="online"] .vdrState   { background-color: var(--green); box-shadow: 0px 0px 6px var(--green); }
-.vdrRemote[data-state="online"] .vdrPower   { color: var(--green); }
-.vdrRemote[data-state="waking"] .vdrState,
-.vdrRemote[data-state="waking"] .vdrPower   { animation: vdrPulse 1.2s ease-in-out infinite; }
-.vdrRemote[data-state="waking"] .vdrState   { background-color: var(--orange); }
-.vdrRemote[data-state="waking"] .vdrPower   { color: var(--orange); }
+.vdrBar[data-state="online"] .vdrState   { background-color: var(--green); box-shadow: 0px 0px 6px var(--green); }
+.vdrBar[data-state="online"] .vdrPower   { color: var(--green); }
+.vdrBar[data-state="waking"] .vdrState,
+.vdrBar[data-state="waking"] .vdrPower   { animation: vdrPulse 1.2s ease-in-out infinite; }
+.vdrBar[data-state="waking"] .vdrState   { background-color: var(--orange); }
+.vdrBar[data-state="waking"] .vdrPower   { color: var(--orange); }
 
 .vdrPower.vdrPowerLocked   { opacity: .3; cursor: default; }
-
-/* the keys are without function while not connected */
-
-.vdrRemote:not([data-state="online"]) .vdrKey[data-key] { opacity: .45; }
 
 @keyframes vdrPulse
 {
     50% { opacity: .35; }
-}
-
-/* function row */
-
-.vdrFnRow
-{
-    grid-area: fn;
-    display: flex;
-    justify-content: space-between;
-    padding: 0px 4%;
-}
-
-.vdrFnRow .vdrKey
-{
-    width: clamp(40px, 15vmin, 60px);
-}
-
-/* d-pad */
-
-.vdrPadArea
-{
-    grid-area: pad;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 0;
-}
-
-.vdrDpad
-{
-    position: relative;
-    height: 100%;
-    max-height: 290px;
-    max-width: 100%;
-    aspect-ratio: 1;
-    border-radius: 50%;
-    overflow: hidden;
-    background: color-mix(in srgb, var(--rcBody) 70%, black);
-    box-shadow: 0px 6px 16px rgba(0,0,0,.45), inset 0px 0px 0px 1px rgba(255,255,255,.06);
-}
-
-.vdrWedge
-{
-    position: absolute;
-    inset: 0px;
-    width: 100%;
-    height: 100%;
-    border-radius: 0px;
-    box-shadow: none;
-    background: radial-gradient(circle at 50% 50%, var(--rcKey) 30%, color-mix(in srgb, var(--rcKey) 80%, white) 100%);
-}
-
-.vdrWedge:active
-{
-    transform: none;
-    box-shadow: none;
-    background: var(--rcKeyActive);
-}
-
-.vdrWedge .vdrIcon
-{
-    position: absolute;
-    width: 17%;
-    height: 17%;
-}
-
-.vdrWedgeUp            { clip-path: polygon(50% 48%, 3% 0%, 97% 0%); }
-.vdrWedgeUp .vdrIcon   { top: 8%; left: 41.5%; }
-.vdrWedgeDown          { clip-path: polygon(50% 52%, 3% 100%, 97% 100%); }
-.vdrWedgeDown .vdrIcon { bottom: 8%; left: 41.5%; }
-.vdrWedgeLeft          { clip-path: polygon(48% 50%, 0% 3%, 0% 97%); }
-.vdrWedgeLeft .vdrIcon { left: 8%; top: 41.5%; }
-.vdrWedgeRight          { clip-path: polygon(52% 50%, 100% 3%, 100% 97%); }
-.vdrWedgeRight .vdrIcon { right: 8%; top: 41.5%; }
-
-.vdrOk
-{
-    position: absolute;
-    top: 30%;
-    left: 30%;
-    width: 40%;
-    height: 40%;
-    border-radius: 50%;
-    font-size: clamp(16px, 6vmin, 26px);
-    letter-spacing: 1px;
-    box-shadow: 0px 0px 0px 3px color-mix(in srgb, var(--rcAccent) 55%, transparent),
-                0px 4px 10px rgba(0,0,0,.5);
-}
-
-/* volume / channel rocker */
-
-.vdrRockRow
-{
-    grid-area: rock;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 0;
-    padding: 0px 4%;
-}
-
-.vdrRocker
-{
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    width: clamp(54px, 19vmin, 76px);
-    height: 100%;
-    max-height: 210px;
-    border-radius: 40px;
-    overflow: hidden;
-    background: linear-gradient(180deg, color-mix(in srgb, var(--rcKey) 88%, white), var(--rcKey));
-    box-shadow: 0px 3px 8px rgba(0,0,0,.4), inset 0px 1px 0px rgba(255,255,255,.10);
-}
-
-.vdrRocker .vdrKey
-{
-    flex: 1;
-    width: 100%;
-    min-height: 0;
-    border-radius: 0px;
-    background: transparent;
-    box-shadow: none;
-}
-
-.vdrRocker .vdrKey:active
-{
-    transform: none;
-    background: var(--rcKeyActive);
-}
-
-.vdrRocker .vdrIcon
-{
-    width: 42%;
-    height: auto;
-    max-height: 60%;
-}
-
-.vdrRockerLabel
-{
-    flex: none;
-    font-size: 11px;
-    font-weight: bold;
-    letter-spacing: 1px;
-    opacity: .6;
-    color: var(--rcIcon);
-}
-
-.vdrRockMid
-{
-    display: flex;
-    flex-direction: column;
-    justify-content: space-around;
-    align-items: center;
-}
-
-.vdrRockMid .vdrKey
-{
-    width: clamp(40px, 14vmin, 56px);
-}
-
-/* number pad (portrait: shown instead of d-pad/rocker) */
-
-.vdrNumPad
-{
-    grid-area: pad-start / pad-start / rock-end / rock-end;
-    display: none;
-    grid-template-columns: repeat(3, 1fr);
-    grid-template-rows: repeat(4, minmax(0, 1fr));
-    gap: 10px;
-    min-height: 0;
-    padding: 0px 6%;
-}
-
-.vdrNumKey
-{
-    height: 100%;
-    max-height: 64px;
-    width: 100%;
-    max-width: 84px;
-    justify-self: center;
-    align-self: center;
-    border-radius: 20px;
-    font-size: clamp(18px, 6vmin, 26px);
-}
-
-.vdrShowNum .vdrNumPad      { display: grid; }
-.vdrShowNum .vdrPadArea,
-.vdrShowNum .vdrRockRow     { visibility: hidden; }
-.vdrShowNum .vdrNumToggle   { color: var(--rcAccent); }
-
-/* color keys */
-
-.vdrColorRow
-{
-    grid-area: color;
-    display: flex;
-    gap: 10px;
-    padding: 0px 2%;
-}
-
-.vdrColor
-{
-    flex: 1;
-    height: clamp(30px, 8vmin, 42px);
-    border-radius: 15px;
-}
-
-.vdrRed     { --rcKey: #d32f2f; }
-.vdrGreen   { --rcKey: #2e7d32; }
-.vdrYellow  { --rcKey: #f9a825; }
-.vdrBlue    { --rcKey: #1565c0; }
-
-/* landscape: number pad | d-pad | rocker, all visible */
-
-@media only screen and (orientation:landscape)
-{
-    .vdrContent    { flex-direction: row; align-items: stretch; }
-    .vdrPresent    { display: none; }
-
-    .vdrRemote
-    {
-        max-width: 900px;
-        grid-template-columns: 1fr 1.2fr 1fr;
-        grid-template-rows: auto auto minmax(0, 1fr) auto;
-        grid-template-areas: "head head head"
-                             "num  fn   rock"
-                             "num  pad  rock"
-                             "num  pad  color";
-        column-gap: 20px;
-    }
-
-    .vdrNumPad              { display: grid; grid-area: num; padding: 0px; }
-    .vdrNumToggle           { display: none; }
-    .vdrShowNum .vdrPadArea,
-    .vdrShowNum .vdrRockRow { visibility: visible; }
-    .vdrColorRow            { align-self: end; }
-}
-
-/* landscape with enough height: show now / next above the remote */
-
-@media only screen and (orientation:landscape) and (min-height: 700px)
-{
-    .vdrContent    { flex-direction: column; }
-    .vdrPresent    { display: flex; max-width: 900px; }
 }
 
 /* ----------------------- */

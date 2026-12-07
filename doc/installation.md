@@ -210,6 +210,36 @@ make install
 Now the home control daemon and the services enabled in `Make.user` are installed in folder `/usr/local/bin`
 Check `/etc/homectld/daemon.conf` file for setting of your database login. If you have used the defaults above no change is needed.
 
+#### Build on a Raspberry Pi (one with little memory like 1GB)
+
+The compiler needs up to about 700 MB of memory for one source file (`luabind.c` with the Lua bindings, default `DEBUG = 1`).
+With 1 GB RAM and the small default swap the compiler is killed by the kernel (out of memory):
+```
+g++: fatal error: Killed signal terminated program cc1plus
+```
+Check it with `dmesg | grep -i -E "out of memory|killed process"`, the current memory and swap with
+`free -h` and `swapon --show`. Enlarge the swap to 2 GB and call `make` again (without `clean`, without `-j`,
+the objects already built are kept):
+
+Raspberry Pi OS up to bookworm (`dphys-swapfile`), if `CONF_MAXSWAP` is set in `/etc/dphys-swapfile` it
+has to be at least 2048:
+```
+dphys-swapfile swapoff
+sed -i 's/^#\?CONF_SWAPSIZE=.*/CONF_SWAPSIZE=2048/' /etc/dphys-swapfile
+dphys-swapfile setup
+dphys-swapfile swapon
+```
+
+Debian without swap (no `dphys-swapfile`), active until the next reboot - to keep it add the line
+`/swapfile none swap sw 0 0` to `/etc/fstab`:
+```
+fallocate -l 2G /swapfile
+chmod 600 /swapfile
+mkswap /swapfile
+swapon /swapfile
+```
+On a SD card the build is slow with swap, `luabind.c` may take some minutes.
+
 ## First start of homectld
 ```
 systemctl start homectld

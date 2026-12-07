@@ -162,12 +162,14 @@ class cWebSock : public cWebService
       };
 
       static int callbackVdr(lws* wsi, lws_callback_reasons reason, void* user, void* in, size_t len);
-      static int serveVdrLogo(lws* wsi);
-      static bool vdrProxyAllowed(lws* wsi, std::string& url, std::string& name);
+      static int serveVdrFile(lws* wsi, const char* uri);
+      static bool vdrProxyAllowed(lws* wsi, const std::string& name, std::string& url);
       static void vdrDetach(VdrTunnel* tunnel, lws* wsi);
       static int vdrWriteFrame(lws* wsi, std::deque<VdrFrame>& queue);
       static void vdrQueueFrame(lws* wsi, std::deque<VdrFrame>& queue, const void* in, size_t len);
       static int serveImageData(lws* wsi, const char* data, int size, bool allowSvg, const char* what);
+      static int serveData(lws* wsi, const char* data, int size, const char* mime, const char* cacheControl,
+                           const char* csp, const char* what);
 
       // callback methods
 

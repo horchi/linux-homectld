@@ -5,8 +5,8 @@
  *
  */
 
-#define _VERSION     "0.1.102"
-#define VERSION_DATE "06.12.2026"
+#define _VERSION     "0.1.103"
+#define VERSION_DATE "07.12.2026"
 
 #ifdef GIT_REV
 #  define VERSION _VERSION "-GIT" GIT_REV
@@ -16,6 +16,17 @@
 
 /*
  * ----------------------------------------
+
+2026-12-07: version 0.1.103
+    - bugfix: web: 304 response without stream end, images not loaded via HTTP/3 (iOS home screen app)
+    - change: MQTT: error of the connection with the reason and the size of the last message (homectld, p4mqttd)
+    - added: installation doc: build on a Raspberry Pi with little memory (enlarge the swap)
+    - change: VDR: remote control of osd2web (fb.html) via the proxy instead of an own one
+    - bugfix: light rules: toggle of a scene with condition 'state' only switched on
+    - bugfix: chart: lane titles cut off when the first y-axis is on the right
+    - change: chart: axis dialog with OK (apply and close), apply keeps it open
+    - change: samsungtv: faster detection of power on / off, power on from standby by KEY_POWER at once
+    - change: dashboard setup: order of the buttons like in the widget setup (Abbrechen, Ok)
 
 2026-12-06: version 0.1.102
     - bugfix: libwebsockets build from source with -DLWS_WITH_HTTP3=OFF (GnuTLS build failed on bookworm)

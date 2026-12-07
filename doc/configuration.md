@@ -192,9 +192,9 @@ read only mode).
   control) in the main menu. `Host:Port` is the osd2web plugin of the VDR (host name or IP), e.g.
   `Wohnzimmer;vdr:4444;00:1e:06:43:48:8e`. The MAC is used to switch the VDR on by Wake-on-LAN; it may be missing,
   then it is determined on storing while the VDR is running. With `;OFF` at the end the remote control may also switch
-  the VDR off, otherwise only on. The browser reaches osd2web (websocket and channel logos) via homectld (the WEBIF
-  may be HTTPS, osd2web is plain HTTP), only `homectld` needs access to `Host:Port`; the remote needs a login with
-  the right *Bedienen*.
+  the VDR off, otherwise only on. The page shows the remote control of osd2web (`fb.html`), the browser reaches
+  osd2web (pages, websocket and images) via homectld (the WEBIF may be HTTPS, osd2web is plain HTTP), only `homectld`
+  needs access to `Host:Port`; the remote needs a login with the right *Bedienen*.
 
 ## Logitech Media Server
 

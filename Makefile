@@ -33,7 +33,7 @@ GIT_REV      = $(shell git describe --always 2>/dev/null)
 
 LIBHORCHI    = lib/libhorchi.a
 
-OBJS         = main.o daemon.o wsactions.o hass.o hasp.o gpstour.o sun.o shade.o lightrules.o actors.o freeathome.o scenes.o hmservice.o p4service.o mqttconv.o zigbee.o activities.o websock.o webservice.o deconz.o lmc.o lmccom.o
+OBJS         = main.o daemon.o frame.o luabind.o wsactions.o hass.o hasp.o gpstour.o sun.o shade.o lightrules.o actors.o freeathome.o scenes.o hmservice.o p4service.o mqttconv.o zigbee.o activities.o websock.o webservice.o deconz.o lmc.o lmccom.o
 OBJS        += growatt.o
 OBJS        += config.o p4fill.o vdr.o vdrproxy.o
 OBJS        := $(addprefix $(OBJDIR)/,$(OBJS))

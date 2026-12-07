@@ -357,7 +357,6 @@ function setupStatusLanes(data, yAxes, lanes, colors)
 {
    var laneGap = 5, top = 10;
    var font = '11px ' + Chart.defaults.global.defaultFontFamily;
-   var analog = yAxes.length > 0;
 
    // Höhe und Lage der Bänder, die Text-Bänder höher (Platz für den Text)
 
@@ -381,8 +380,13 @@ function setupStatusLanes(data, yAxes, lanes, colors)
 
    labelWidth = Math.min(labelWidth, 160);
 
-   if (analog)
-      yAxes[0].afterFit = function(scale) { scale.width = Math.max(scale.width, labelWidth); };
+   // die Titel stehen links: Platz über die erste sichtbare linke Y-Achse, ohne eine (alle rechts
+   //   oder ausgeblendet) über die Achse 'logical'
+
+   var leftAxis = yAxes.find(function(a) { return a.position == 'left' && a.display !== false; });
+
+   if (leftAxis)
+      leftAxis.afterFit = function(scale) { scale.width = Math.max(scale.width, labelWidth); };
 
    yAxes.push({
       id: 'logical',
@@ -390,7 +394,7 @@ function setupStatusLanes(data, yAxes, lanes, colors)
       position: 'left',
       ticks: { display: false, min: 0, max: 1 },
       gridLines: { display: false, drawBorder: false },
-      afterFit: function(scale) { scale.width = analog ? 0 : labelWidth; }
+      afterFit: function(scale) { scale.width = leftAxis ? 0 : labelWidth; }
    });
 
    // Zeitachse unter die Bänder schieben
@@ -977,6 +981,30 @@ function openAxisSettings()
       $tr.find('.axis-max').val('');
    });
 
+   // Übernehmen: speichern und den Chart neu zeichnen, der Dialog bleibt offen
+
+   var apply = function() {
+      var nextCfg = getChartAxisConfig();
+      $dlg.find('tr[data-axis-id]').each(function() {
+         var axisId = decodeURIComponent($(this).attr('data-axis-id'));
+         var minRaw = $(this).find('.axis-min').val();
+         var maxRaw = $(this).find('.axis-max').val();
+         nextCfg[axisId] = {
+            position: $(this).find('.axis-pos').attr('data-pos') === 'right' ? 'right' : 'left',
+            hidden: !$(this).find('.axis-shown').is(':checked'),
+            min: minRaw === '' ? null : parseFloat(minRaw),
+            max: maxRaw === '' ? null : parseFloat(maxRaw)
+         };
+      });
+      saveChartAxisConfig(nextCfg);
+      if (abState.active)
+         abRenderChart();
+      else if (lastChartData)
+         drawCharts(lastChartData);
+      else
+         refresh();
+   };
+
    $dlg.dialog({
       modal: true,
       resizable: false,
@@ -988,26 +1016,11 @@ function openAxisSettings()
             $(this).dialog('close');
          },
          'Übernehmen': function() {
-            var nextCfg = getChartAxisConfig();
-            $dlg.find('tr[data-axis-id]').each(function() {
-               var axisId = decodeURIComponent($(this).attr('data-axis-id'));
-               var minRaw = $(this).find('.axis-min').val();
-               var maxRaw = $(this).find('.axis-max').val();
-               nextCfg[axisId] = {
-                  position: $(this).find('.axis-pos').attr('data-pos') === 'right' ? 'right' : 'left',
-                  hidden: !$(this).find('.axis-shown').is(':checked'),
-                  min: minRaw === '' ? null : parseFloat(minRaw),
-                  max: maxRaw === '' ? null : parseFloat(maxRaw)
-               };
-            });
-            saveChartAxisConfig(nextCfg);
+            apply();
+         },
+         'OK': function() {
+            apply();
             $(this).dialog('close');
-            if (abState.active)
-               abRenderChart();
-            else if (lastChartData)
-               drawCharts(lastChartData);
-            else
-               refresh();
          }
       },
       close: function() { $(this).dialog('destroy').remove(); }

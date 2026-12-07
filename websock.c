@@ -354,10 +354,10 @@ int cWebSock::callbackHttp(lws* wsi, lws_callback_reasons reason, void* user, vo
          if (strncmp(url, "/lmsimage/", strlen("/lmsimage/")) == 0)
             return serveLmsImage(wsi, url + strlen("/lmsimage/")) == success ? 0 : -1;
 
-         // channel logos of osd2web (VDR remote), same reason (vdrproxy.c)
+         // remote control of osd2web (VDR page), same reason (vdrproxy.c)
 
-         if (strcmp(url, "/osd2web/data/channellogo") == 0)
-            return serveVdrLogo(wsi) == success ? 0 : -1;
+         if (strncmp(url, "/osd2web/", strlen("/osd2web/")) == 0)
+            return serveVdrFile(wsi, url) == success ? 0 : -1;
 
          // security, force httpPath path to inhibit access to the whole filesystem
 
@@ -624,10 +624,25 @@ int cWebSock::serveImageData(lws* wsi, const char* data, int size, bool allowSvg
       return lws_return_http_status(wsi, HTTP_STATUS_NOT_FOUND, nullptr) ? fail : success;
    }
 
-   // serve it via a temporary file, lws then sends it in chunks as for any other
-   //   file. The file is opened by lws_serve_http_file() and can be removed directly after
+   char cacheControl[40] {};
+   sprintf(cacheControl, "max-age=%d", tmoCacheMaxAge);
 
-   char tmpFile[] {"/tmp/homectld-image-XXXXXX"};
+   // a SVG may contain scripts, they would run if the image is opened directly
+
+   return serveData(wsi, data, size, mime, cacheControl,
+                    strcmp(mime, "image/svg+xml") == 0 ? "script-src 'none'" : nullptr, what);
+}
+
+//***************************************************************************
+// Serve Data (of a proxied request)
+//   via a temporary file, lws then sends it in chunks as for any other file.
+//   The file is opened by lws_serve_http_file() and can be removed directly after
+//***************************************************************************
+
+int cWebSock::serveData(lws* wsi, const char* data, int size, const char* mime, const char* cacheControl,
+                        const char* csp, const char* what)
+{
+   char tmpFile[] {"/tmp/homectld-proxy-XXXXXX"};
    int fd {mkstemp(tmpFile)};
 
    if (fd < 0 || write(fd, data, size) != size)
@@ -649,9 +664,6 @@ int cWebSock::serveImageData(lws* wsi, const char* data, int size, bool allowSvg
    unsigned char* p {headers + LWS_PRE};
    unsigned char* start {p};
    unsigned char* end {headers + sizeof(headers) - 1};
-   char cacheControl[40] {};
-
-   sprintf(cacheControl, "max-age=%d", tmoCacheMaxAge);
 
    if (lws_add_http_header_by_name(wsi, (const unsigned char*)"cache-control:",
                                    (const unsigned char*)cacheControl, (int)strlen(cacheControl), &p, end) != 0)
@@ -660,11 +672,8 @@ int cWebSock::serveImageData(lws* wsi, const char* data, int size, bool allowSvg
       return fail;
    }
 
-   // a SVG may contain scripts, they would run if the image is opened directly
-
-   if (strcmp(mime, "image/svg+xml") == 0
-       && lws_add_http_header_by_name(wsi, (const unsigned char*)"content-security-policy:",
-                                      (const unsigned char*)"script-src 'none'", 17, &p, end) != 0)
+   if (csp && lws_add_http_header_by_name(wsi, (const unsigned char*)"content-security-policy:",
+                                          (const unsigned char*)csp, (int)strlen(csp), &p, end) != 0)
    {
       unlink(tmpFile);
       return fail;
@@ -675,7 +684,7 @@ int cWebSock::serveImageData(lws* wsi, const char* data, int size, bool allowSvg
 
    if (res < 0)
    {
-      tell(eloAlways, "HTTP: Failed to serve image '%s' (%d)", what, res);
+      tell(eloAlways, "HTTP: Failed to serve '%s' (%d)", what, res);
       return fail;
    }
 
@@ -755,14 +764,17 @@ int cWebSock::serveFile(lws* wsi, const char* path)
          if (lws_add_http_header_status(wsi, HTTP_STATUS_NOT_MODIFIED, &p, end)
              || lws_add_http_header_by_name(wsi, (const unsigned char*)"cache-control:",
                                             (const unsigned char*)cacheControl, (int)strlen(cacheControl), &p, end)
-             || lws_add_http_header_content_length(wsi, 0, &p, end)
-             || lws_finalize_http_header(wsi, &p, end))
+             || lws_add_http_header_content_length(wsi, 0, &p, end))
          {
             tell(eloAlways, "HTTP: Failed to build 304 header for '%s'", path);
             return fail;
          }
 
-         if (lws_write(wsi, start, lws_ptr_diff_size_t(p, start), LWS_WRITE_HTTP_HEADERS) < 0)
+         // headers only: without STREAM_END the h2 / h3 stream is never closed, the
+         //   browser waits forever for the image (iOS home screen app via HTTP/3, alt-svc)
+
+         if (lws_finalize_write_http_header_flags(wsi, start, &p, end,
+                                                  (lws_write_protocol)(LWS_WRITE_HTTP_HEADERS | LWS_WRITE_H2_STREAM_END)))
             return fail;
 
          tell(eloWebSock, "HTTP: '%s' not modified (304)", path);

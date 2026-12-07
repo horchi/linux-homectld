@@ -71,7 +71,7 @@ ADDR_APP    = 4
 ADDR_KEY    = 10     # first key sensor, one for each key of -K (5 was the former key text sensor)
 
 # TV source (address 3) - disabled:
-#   the Q8F (2018) ignores KEY_HDMI1..4 via the websocket remote (KEY_HOME works) and the
+#   the Q8F (GQ65Q8FAA, 2025) ignores KEY_HDMI1..4 via the websocket remote (KEY_HOME works) and the
 #   current source can't be read. Options: KEY_HDMI (next HDMI input), the key sequence
 #   KEY_SOURCE + n * KEY_RIGHT + KEY_ENTER or the SmartThings API (like Home Assistant,
 #   needs the cloud and an OAuth app). Enable the 3 blocks marked with 'ADDR_SOURCE' to test it.
@@ -149,7 +149,8 @@ def tvRemote():
     return tv
 
 def tvClose():
-    global tv, tvReader
+    global tv, tvReader, tvClosing
+    tvClosing = True
     if tv is not None:
         try:
             tv.close()
@@ -159,6 +160,7 @@ def tvClose():
     if tvReader is not None and tvReader is not threading.current_thread():
         tvReader.join(1)
     tvReader = None
+    tvClosing = False
 
 # The TV pings the websocket client every few seconds and closes the connection after about 20
 # seconds without a pong. samsungtvws answers only while reading, so a connection used for sending
@@ -169,8 +171,11 @@ def tvClose():
 
 tvReader = None
 tvNextConnect = 0.0
+tvClosing = False      # closed by us (tvClose), not by the TV
+tvLost = False         # closed by the TV (e.g. switched off by its remote), update the state at once
 
 def tvReaderLoop(conn):
+    global tvLost
     while True:
         try:
             if not conn.recv():          # close frame
@@ -180,6 +185,8 @@ def tvReaderLoop(conn):
         except Exception as e:
             tell(2, f"Websocket reader: {type(e).__name__}: {e}")
             break
+    if not tvClosing:
+        tvLost = True
     tell(1, "Websocket to the TV closed")
 
 def tvConnected():
@@ -213,7 +220,7 @@ def sendKey(key):
 
 def runApp(appId):
     # REST (POST /api/v2/applications/<id>) works reliable, the websocket 'ed.apps.launch'
-    # is ignored by some models (e.g. Q8F 2018) - it's the fallback only
+    # is ignored by some models (e.g. Q8F 2025) - it's the fallback only
 
     tell(1, f"Run app {appId}")
     try:
@@ -267,13 +274,19 @@ def powerOn():
     state, _ = powerState()
     if state == 'on':
         return
-    wakeOnLan()
     # TVs in network standby partially ignore the magic packet, they are switched by KEY_POWER
+    if state == 'standby':
+        sendKey('KEY_POWER')
+        return
+    wakeOnLan()
+    # not reachable, after the magic packet the TV may come up in network standby only
     for i in range(10):
         time.sleep(1)
         state, _ = powerState()
         if state == 'on':
             return
+        if state == 'standby':
+            break
     if state == 'standby':
         sendKey('KEY_POWER')
 
@@ -450,7 +463,7 @@ def onMessage(client, userdata, msg):
         tell(0, f"onMessage parse error: {e}")
 
 def processCommand(s):
-    global initial, lastSource
+    global initial, lastSource, powerWanted, powerDeadline
 
     action = s.get('action', '')
 
@@ -478,6 +491,8 @@ def processCommand(s):
     value   = s.get('value', '')
 
     if address == ADDR_POWER:
+        powerWanted = bool(int(value))
+        powerDeadline = time.time() + 20
         if int(value):
             powerOn()
         else:
@@ -508,6 +523,8 @@ def processCommand(s):
 
 unreachable = 0   # count of failed REST requests in series
 tvOn = False      # the TV is on (last update)
+powerWanted = None   # after a power command: the expected state, polled fast until it's reached
+powerDeadline = 0
 
 def publishKey(n):
     # the key sensors are always 'off', a click of the widget sends the key
@@ -592,8 +609,11 @@ mqtt.loop_start()     # reconnects automatically
 
 # ── main loop ─────────────────────────────────────────────────────────────────
 
+POWER_POLL = 2          # [s] poll interval of the power state
+
 try:
     nextUpdate = 0
+    nextPowerPoll = 0
 
     while True:
         try:
@@ -613,12 +633,32 @@ try:
                 tell(1, f"Connect to the TV failed: {e}")
                 tvClose()
 
+        if tvLost:
+            tvLost = False
+            nextUpdate = 0                        # closed by the TV, check if it's switched off
+
+        # the power state alone (one REST request) between the full updates, a change (also by the
+        # remote of the TV) triggers the full update at once - after a power command every 0.5 seconds
+
+        now = time.time()
+
+        if powerWanted is not None and now > powerDeadline:
+            powerWanted = None
+
+        if now < nextUpdate and now >= nextPowerPoll and unreachable == 0:
+            nextPowerPoll = now + (0.5 if powerWanted is not None else POWER_POLL)
+            state, info = powerState()
+            if info is not None and (state == 'on') != tvOn:
+                nextUpdate = 0
+
         if time.time() >= nextUpdate:
             try:
                 update()
             except Exception as e:
                 tell(0, f"Update error: {e}")
             nextUpdate = time.time() + args.i
+            if powerWanted is not None and tvOn == powerWanted:
+                powerWanted = None
 
 except KeyboardInterrupt:
     tvClose()

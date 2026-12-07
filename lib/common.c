@@ -319,9 +319,10 @@ std::string executeCommand(int timeout, const char* format, ...)
                     break;
                 }
             }
-            if (pfd.revents & (POLLHUP | POLLERR))
+            else if (pfd.revents & (POLLHUP | POLLERR))
             {
-                // Pipe wurde geschlossen,restliche Daten im Puffer ungültig oder fertig
+                // Pipe closed and nothing left to read (POLLIN together with POLLHUP:
+                // keep reading until read() returns 0, otherwise the rest gets lost)
                 break;
             }
         }

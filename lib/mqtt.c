@@ -66,8 +66,16 @@ void* Mqtt::refreshFct(void* client)
 
       if ((result = mqtt_sync(cl)) != MQTT_OK)
       {
-         tell(eloAlways, "Error: mqtt_sync for connection '%s' failed, result was %d '%s'",
-              mqtt->theTopic.c_str(), result, mqtt_error_str((MQTTErrors)result));
+         // errno of the failed send() / recv() of mqtt_sync() (same thread). A broker with a size
+         //   limit (e.g. mosquitto 'message_size_limit') drops the connection on a too large message,
+         //   therefore the size of the last published one is told as well
+
+         int err {errno};
+
+         tell(eloAlways, "Error: mqtt_sync for connection '%s' failed, result was %d '%s'%s%s, last message %zu bytes",
+              mqtt->theTopic.c_str(), result, mqtt_error_str((MQTTErrors)result),
+              result == MQTT_ERROR_SOCKET_ERROR ? "; " : "", result == MQTT_ERROR_SOCKET_ERROR ? strerror(err) : "",
+              mqtt->lastWriteSize.load());
          mqtt->disconnect();
       }
 
@@ -372,6 +380,7 @@ int Mqtt::write(const char* topic, const char* message, size_t len, uint8_t flag
    }
 
    theTopic = topic;
+   lastWriteSize = len;
    tell(eloMqtt, "-> (%s) [%s]", topic, message);
 
    return success;

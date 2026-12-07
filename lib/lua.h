@@ -13,14 +13,18 @@ extern "C" {
   #include <lauxlib.h>
 }
 
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
 #include "common.h"
-#ifndef __CPPCHECK__
-#  include "thirdparty/sol/sol.hpp"
-#else
-   // cppcheck can't preprocess sol3 (#error on unknown Lua version, '#if defined(X != 0)')
-   // -> only forward declarations for the static analysis
-   namespace sol { class state; class object; }
-#endif
+
+// sol3 (thirdparty/sol/sol.hpp) is not included here: it's huge and costs each file which includes
+//   this header some 260 MB of memory and 2-3 seconds to compile. Only who registers bindings
+//   (configure() / push()) includes it, LuaSol holds the state by pointer.
+
+namespace sol { class state; }
 
 //**************************************************************************
 // Lua
@@ -96,8 +100,8 @@ class LuaSol
 {
    public:
 
-      LuaSol()          { LuaSol::init(); }
-      virtual ~LuaSol() { LuaSol::exit(); }
+      LuaSol();
+      virtual ~LuaSol();
 
       virtual int init();
       virtual int exit();
@@ -116,9 +120,5 @@ class LuaSol
 
    protected:
 
-      sol::state lua;
-
-   private:
-
-      static void fillResult(sol::object obj, Result& res);
+      std::unique_ptr<sol::state> lua;
 };

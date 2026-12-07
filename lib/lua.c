@@ -7,6 +7,14 @@
 
 #include "lua.h"
 
+#ifndef __CPPCHECK__
+#  include "thirdparty/sol/sol.hpp"
+#else
+   // cppcheck can't preprocess sol3 (#error on unknown Lua version, '#if defined(X != 0)')
+   // -> only forward declarations for the static analysis
+   namespace sol { class state; class object; }
+#endif
+
 //**************************************************************************
 // Init / Exit
 //**************************************************************************
@@ -278,9 +286,20 @@ int Lua::executeExpression(const char* expression, const std::vector<std::string
 // LuaSol – Init / Exit
 //**************************************************************************
 
+LuaSol::LuaSol()
+   : lua(std::make_unique<sol::state>())
+{
+   LuaSol::init();         // qualified, no dynamic binding in ctor/dtor anyway
+}
+
+LuaSol::~LuaSol()
+{
+   LuaSol::exit();
+}
+
 int LuaSol::init()
 {
-   luaL_openlibs(lua.lua_state());
+   luaL_openlibs(lua->lua_state());
    return success;
 }
 
@@ -295,7 +314,7 @@ int LuaSol::exit()
 
 int LuaSol::configure(std::function<void(sol::state&)> fn)
 {
-   fn(lua);
+   fn(*lua);
    return success;
 }
 
@@ -305,7 +324,7 @@ int LuaSol::configure(std::function<void(sol::state&)> fn)
 
 int LuaSol::push(std::function<void(sol::state&)> fn)
 {
-   fn(lua);
+   fn(*lua);
    return done;
 }
 
@@ -315,7 +334,7 @@ int LuaSol::push(std::function<void(sol::state&)> fn)
 
 int LuaSol::load(const char* script)
 {
-   auto result = lua.safe_script(script, sol::script_pass_on_error);
+   auto result = lua->safe_script(script, sol::script_pass_on_error);
 
    if (!result.valid())
    {
@@ -336,7 +355,7 @@ int LuaSol::syntaxCheck(const char* script, std::string& error)
    char* code {};
    asprintf(&code, "function execute()\n%s\nend", script);
 
-   lua_State* L = lua.lua_state();
+   lua_State* L = lua->lua_state();
    int rc = luaL_loadstring(L, code);
    free(code);
 
@@ -352,10 +371,10 @@ int LuaSol::syntaxCheck(const char* script, std::string& error)
 }
 
 //**************************************************************************
-// LuaSol – fillResult (private helper)
+// LuaSol – fillResult (helper, here since sol::object isn't known in lua.h)
 //**************************************************************************
 
-void LuaSol::fillResult(sol::object obj, Result& res)
+static void fillResult(const sol::object& obj, LuaSol::Result& res)
 {
    if (obj.get_type() == sol::type::boolean)
    {
@@ -392,7 +411,7 @@ int LuaSol::executeFunction(const char* function, const std::vector<std::string>
 {
    res = {};
 
-   sol::object fnObj = lua[function];
+   sol::object fnObj = (*lua)[function];
 
    if (!fnObj.valid() || fnObj.get_type() != sol::type::function)
    {
@@ -430,7 +449,7 @@ int LuaSol::executeExpression(const char* expression, const std::vector<std::str
 
    tell(eloLua, "LUA: Calling '%.20s ..'", code);
 
-   auto loadResult = lua.safe_script(code, sol::script_pass_on_error);
+   auto loadResult = lua->safe_script(code, sol::script_pass_on_error);
    free(code);
 
    if (!loadResult.valid())
@@ -441,7 +460,7 @@ int LuaSol::executeExpression(const char* expression, const std::vector<std::str
       return fail;
    }
 
-   sol::protected_function fn = lua["execute"];
+   sol::protected_function fn = (*lua)["execute"];
 
    if (!fn.valid())
    {

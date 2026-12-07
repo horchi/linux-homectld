@@ -1,6 +1,6 @@
 # Samsung Tizen TV
 
-Bridge between a Samsung Tizen TV (2016+, e.g. QLED GQ65Q8F) and homectld via MQTT,
+Bridge between a Samsung Tizen TV (2016+, e.g. QLED GQ65Q8FAA) and homectld via MQTT,
 based on the python module [samsungtvws](https://github.com/xchwarze/samsung-tv-ws-api)
 (also used by the Home Assistant integration).
 

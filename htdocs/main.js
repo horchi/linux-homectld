@@ -1634,7 +1634,7 @@ function mainMenuSel(what, action = null, recoverSetupPage = true)
          active.scrollIntoView({ inline: 'nearest', block: 'nearest' });
    }
 
-   // the VDR remote has its own socket to osd2web (vdr.js), the one to homectld stays
+   // the VDR remote (iframe of osd2web, vdr.js) has its own socket, the one to homectld stays
 
    if (lastPage == "vdr" && currentPage != "vdr")
       vdrDisconnect();

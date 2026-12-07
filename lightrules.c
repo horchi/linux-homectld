@@ -93,7 +93,17 @@ bool HomeCtl::lightTargetState(const std::string& target)
    std::string type;
    uint address {0};
 
-   if (!parseTarget(target, type, address) || !sensors.count(type) || !sensors[type].count(address))
+   if (!parseTarget(target, type, address))
+      return false;
+
+   // scenes: the state of the rules is 'running' (see above), the state of the sensor may
+   //   follow its condition 'state' (e.g. TV on) - toggle sent 'off' then, a scene not running
+   //   isn't aborted and nothing happened (the WEBIF starts it, the steps switch off by 'goto')
+
+   if (type == "SCN")
+      return sceneRunning(address);
+
+   if (!sensors.count(type) || !sensors[type].count(address))
       return false;
 
    return sensors[type][address].state;

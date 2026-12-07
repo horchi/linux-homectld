@@ -9,6 +9,7 @@
 #ifndef _MQTT_CLIENT_H
 #define _MQTT_CLIENT_H
 
+#include <atomic>
 #include <queue>
 
 #include "common.h"
@@ -95,6 +96,7 @@ class Mqtt
 
       std::string lastReadTopic;
       std::string theTopic;
+      std::atomic<size_t> lastWriteSize {0};      // size of the last published message (for the error of the refresh thread)
       bool connected {false};
       std::string willTopic;
       std::string willMessage;

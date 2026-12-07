@@ -6,22 +6,27 @@
 // Date 02.12.2026 - Jörg Wendel
 //***************************************************************************
 //
-// Proxy for the VDR remote (vdr.js) to the osd2web plugin of the VDRs
+// Proxy to the osd2web plugin of the VDRs, the VDR page (vdr.js) shows the remote
+//   control of osd2web (fb.html) in an iframe, it exists only once (in osd2web)
 //
-//   wss://<homectld>/osd2web?vdr=<name>&token=<token>         (protocol 'osd2vdr')
+//   https://<homectld>/osd2web/<vdr>/<path>?<args>
+//        -> http://<host:port of the VDR>/<path>?<args>     (fb.html, fb.js, skins/..., data/...)
+//   wss://<homectld>/osd2web/<vdr>/                          (protocol 'osd2vdr')
 //        -> websocket tunnel to ws://<host:port of the VDR>
-//   https://<homectld>/osd2web/data/channellogo?vdr=<name>&token=<token>&name=..&id=..
-//        -> http://<host:port of the VDR>/data/channellogo?name=..&id=..
 //
 //   osd2web is plain http, on a https WEBIF the browser blocks it (mixed content),
 //   by the proxy the remote has the origin (and the TLS) of the WEBIF (like epghttpd)
 //
+//   osd2web addresses its websocket ("ws://" + location.host) and its images ("/data/...")
+//   absolute, both are rewritten in the javascript files to the proxy path of the VDR
+//
 //   only to the VDRs of the config 'vdr' and only with the token of a user with
-//   control rights (registered at the login of the WEBIF, see performLogin)
+//   control rights (registered at the login of the WEBIF, see performLogin), vdr.js
+//   passes it as cookie 'homectldVdr' (path /osd2web), the browser sends it with all
+//   requests of the iframe and with the websocket handshake
 //
 //   the frames are passed through one by one (fragments too), the browser gets
-//   the connection at once, the one to osd2web follows; vdr.js takes the VDR as
-//   online not before the first message of osd2web
+//   the connection at once, the one to osd2web follows
 //***************************************************************************
 
 #include "lib/curl.h"
@@ -60,28 +65,88 @@ void cWebSock::clearProxyTokens()
 }
 
 //***************************************************************************
-// Proxy Allowed
-//   checks token and VDR of the request, returns 'host:port' of the VDR
+// URL Encode / Decode
 //***************************************************************************
 
-bool cWebSock::vdrProxyAllowed(lws* wsi, std::string& url, std::string& name)
+static std::string urlEncode(const std::string& s)
 {
-   char vdr[100+TB] {};
-   char token[200+TB] {};
+   static const char* hex {"0123456789ABCDEF"};
+   std::string res;
 
-   if (lws_get_urlarg_by_name_safe(wsi, "vdr", vdr, sizeof(vdr)) <= 0)
+   for (const unsigned char c : s)
+   {
+      if (isalnum(c) || strchr("-_.~", c))
+         res += (char)c;
+      else
+      {
+         res += '%';
+         res += hex[c >> 4];
+         res += hex[c & 0x0f];
+      }
+   }
+
+   return res;
+}
+
+static std::string urlDecode(const std::string& s)
+{
+   std::string res;
+
+   for (size_t i = 0; i < s.size(); i++)
+   {
+      if (s[i] == '%' && i + 2 < s.size() && isxdigit(s[i+1]) && isxdigit(s[i+2]))
+      {
+         res += (char)strtol(s.substr(i+1, 2).c_str(), nullptr, 16);
+         i += 2;
+      }
+      else
+         res += s[i];
+   }
+
+   return res;
+}
+
+//***************************************************************************
+// Split Path
+//   '/osd2web/<vdr>/<path>' -> name of the VDR and path (without leading '/'),
+//   lws passes the path decoded, the name is decoded again only if it is still encoded
+//***************************************************************************
+
+static bool vdrSplitPath(const std::string& uri, std::string& name, std::string& path)
+{
+   static const std::string prefix {"/osd2web/"};
+
+   if (uri.compare(0, prefix.size(), prefix) != 0)
       return false;
 
-   if (lws_get_urlarg_by_name_safe(wsi, "token", token, sizeof(token)) <= 0)
-      *token = '\0';
+   std::string rest {uri.substr(prefix.size())};
+   rest = rest.substr(0, rest.find('?'));
 
-   name = vdr;
+   size_t slash {rest.find('/')};
+   name = urlDecode(rest.substr(0, slash));
+   path = slash == std::string::npos ? "" : rest.substr(slash + 1);
+
+   return !name.empty();
+}
+
+//***************************************************************************
+// Proxy Allowed
+//   checks token (cookie) and VDR, returns 'host:port' of the VDR
+//***************************************************************************
+
+bool cWebSock::vdrProxyAllowed(lws* wsi, const std::string& name, std::string& url)
+{
+   char token[200+TB] {};
+   size_t len {sizeof(token)};
+
+   if (lws_http_cookie_get(wsi, "homectldVdr", token, &len) != 0)
+      *token = '\0';
 
    cMyMutexLock lock(&vdrMutex);
 
-   if (proxyTokens.find(token) == proxyTokens.end())
+   if (proxyTokens.find(urlDecode(token)) == proxyTokens.end())
    {
-      tell(eloWebSock, "VDR proxy: Rejecting request for '%s', no valid token", vdr);
+      tell(eloWebSock, "VDR proxy: Rejecting request for '%s', no valid token", name.c_str());
       return false;
    }
 
@@ -89,7 +154,7 @@ bool cWebSock::vdrProxyAllowed(lws* wsi, std::string& url, std::string& name)
 
    if (it == vdrUrls.end() || it->second.empty())
    {
-      tell(eloAlways, "VDR proxy: VDR '%s' not configured", vdr);
+      tell(eloAlways, "VDR proxy: VDR '%s' not configured", name.c_str());
       return false;
    }
 
@@ -98,66 +163,132 @@ bool cWebSock::vdrProxyAllowed(lws* wsi, std::string& url, std::string& name)
    return true;
 }
 
-//***************************************************************************
-// Serve Channel Logo
-//***************************************************************************
+// the websocket request: path by GET (http/1.1) or ':path' (h2)
 
-static std::string urlEncode(const char* s)
+static std::string vdrRequestUri(lws* wsi)
 {
-   static const char* hex {"0123456789ABCDEF"};
-   std::string res;
+   char uri[512+TB] {};
 
-   for (const unsigned char* p = (const unsigned char*)s; *p; p++)
-   {
-      if (isalnum(*p) || strchr("-_.~", *p))
-         res += (char)*p;
-      else
-      {
-         res += '%';
-         res += hex[*p >> 4];
-         res += hex[*p & 0x0f];
-      }
-   }
+   if (lws_hdr_copy(wsi, uri, sizeof(uri), WSI_TOKEN_GET_URI) <= 0
+       && lws_hdr_copy(wsi, uri, sizeof(uri), WSI_TOKEN_HTTP_COLON_PATH) <= 0)
+      *uri = '\0';
 
-   return res;
+   return uri;
 }
 
-int cWebSock::serveVdrLogo(lws* wsi)
-{
-   std::string vdrUrl, vdrName;
+//***************************************************************************
+// Serve VDR File
+//   files of osd2web (fb.html, fb.js, skins, ...) and its images (data/...)
+//***************************************************************************
 
-   if (!vdrProxyAllowed(wsi, vdrUrl, vdrName))
+static void replaceAll(std::string& s, const std::string& from, const std::string& to)
+{
+   for (size_t pos = s.find(from); pos != std::string::npos; pos = s.find(from, pos + to.size()))
+      s.replace(pos, from.size(), to);
+}
+
+int cWebSock::serveVdrFile(lws* wsi, const char* uri)
+{
+   std::string name, path, vdrUrl;
+
+   if (!vdrSplitPath(uri, name, path) || !vdrProxyAllowed(wsi, name, vdrUrl))
       return lws_return_http_status(wsi, HTTP_STATUS_FORBIDDEN, nullptr) ? fail : success;
 
-   char name[200+TB] {};
-   char id[100+TB] {};
+   if (path.empty())
+      path = "fb.html";
 
-   lws_get_urlarg_by_name_safe(wsi, "name", name, sizeof(name));
-   lws_get_urlarg_by_name_safe(wsi, "id", id, sizeof(id));
+   if (path.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-/") != std::string::npos
+       || path.find("..") != std::string::npos || path.find("//") != std::string::npos || path[0] == '/')
+      return lws_return_http_status(wsi, HTTP_STATUS_NOT_FOUND, nullptr) ? fail : success;
 
-   std::string url {"http://" + vdrUrl + "/data/channellogo?name=" + urlEncode(name) + "&id=" + urlEncode(id)};
+   // the arguments are passed decoded by lws, one fragment per argument
+
+   std::string args;
+   char arg[512+TB] {};
+
+   for (int i = 0; lws_hdr_copy_fragment(wsi, arg, sizeof(arg), WSI_TOKEN_HTTP_URI_ARGS, i) > 0; i++)
+   {
+      const char* eq {strchr(arg, '=')};
+      args += args.empty() ? "?" : "&";
+
+      if (eq)
+         args += urlEncode(std::string(arg, eq - arg)) + "=" + urlEncode(eq + 1);
+      else
+         args += urlEncode(arg);
+   }
+
+   std::string url {"http://" + vdrUrl + "/" + path + args};
    MemoryStruct data;
    int size {0};
    cCurl vdrCurl;
 
    // the VDR is in the LAN - short timeout, it blocks the web socket thread meanwhile
 
-   if (vdrCurl.downloadFile(url.c_str(), size, &data, 3) != success || data.statusCode != 200 || !data.memory || size < 4)
+   if (vdrCurl.downloadFile(url.c_str(), size, &data, 3) != success || data.statusCode != 200 || !data.memory || !size)
    {
       vdrCurl.exit();
-      tell(eloWebSock, "HTTP: Channel logo '%s' not available", url.c_str());
+      tell(eloWebSock, "HTTP: '%s' not available", url.c_str());
       return lws_return_http_status(wsi, HTTP_STATUS_NOT_FOUND, nullptr) ? fail : success;
    }
 
    vdrCurl.exit();
 
-   int status = serveImageData(wsi, data.memory, size, true, url.c_str());
+   if (data.memory[size-1] == '\0')       // the terminator of curl may be counted in size
+      size--;
+
+   // images (channel logos, event and recording images)
+
+   if (path.compare(0, 5, "data/") == 0)
+      return serveImageData(wsi, data.memory, size, true, url.c_str());
+
+   const char* suffix {suffixOf(path.c_str())};
+   const char* mime {};
+
+   if      (strcmp(suffix, "html") == 0)  mime = "text/html";
+   else if (strcmp(suffix, "css") == 0)   mime = "text/css";
+   else if (strcmp(suffix, "js") == 0)    mime = "application/javascript";
+   else if (strcmp(suffix, "map") == 0)   mime = "application/json";
+   else if (strcmp(suffix, "json") == 0)  mime = "application/json";
+   else if (strcmp(suffix, "png") == 0)   mime = "image/png";
+   else if (strcmp(suffix, "jpg") == 0)   mime = "image/jpeg";
+   else if (strcmp(suffix, "gif") == 0)   mime = "image/gif";
+   else if (strcmp(suffix, "ico") == 0)   mime = "image/x-icon";
+   else if (strcmp(suffix, "woff2") == 0) mime = "font/woff2";
+   else if (strcmp(suffix, "woff") == 0)  mime = "font/woff";
+   else if (strcmp(suffix, "ttf") == 0)   mime = "font/ttf";
+
+   if (!mime)
+   {
+      tell(eloAlways, "HTTP: '%s' not served by the VDR proxy (type)", url.c_str());
+      return lws_return_http_status(wsi, HTTP_STATUS_NOT_FOUND, nullptr) ? fail : success;
+   }
+
+   std::string body(data.memory, size);
+
+   if (strcmp(suffix, "js") == 0)
+   {
+      // websocket and images of osd2web are absolute -> to the proxy path of this VDR
+
+      const std::string base {"/osd2web/" + urlEncode(name) + "/"};
+      const std::string wsUrl {"(location.protocol == \"https:\" ? \"wss://\" : \"ws://\") + location.host + \"" + base + "\""};
+
+      replaceAll(body, "\"ws://\" + location.hostname + \":\" + location.port", wsUrl);
+      replaceAll(body, "\"ws://\" + location.host", wsUrl);
+      replaceAll(body, "\"ws://\"+location.host", wsUrl);
+      replaceAll(body, "\"/data/", "\"" + base + "data/");
+      replaceAll(body, "'/data/", "'" + base + "data/");
+   }
+
+   // no-cache: the files change with an update of osd2web
+
+   int status = serveData(wsi, body.data(), (int)body.size(), mime, "no-cache", nullptr, url.c_str());
 
    if (status == success)
-      tell(eloWebSock, "-> HTTP channel logo '%s' served (%d bytes)", url.c_str(), size);
+      tell(eloWebSock, "-> HTTP '%s' served (%zu bytes)", url.c_str(), body.size());
 
    return status;
 }
+
 
 //***************************************************************************
 // Frame Queue
@@ -247,15 +378,15 @@ int cWebSock::callbackVdr(lws* wsi, lws_callback_reasons reason, void* user, voi
 
       case LWS_CALLBACK_FILTER_PROTOCOL_CONNECTION:
       {
-         std::string url, name;
-         return vdrProxyAllowed(wsi, url, name) ? 0 : 1;     // != 0 -> rejected
+         std::string url, name, path;
+         return vdrSplitPath(vdrRequestUri(wsi), name, path) && vdrProxyAllowed(wsi, name, url) ? 0 : 1;   // != 0 -> rejected
       }
 
       case LWS_CALLBACK_ESTABLISHED:
       {
-         std::string url, name;
+         std::string url, name, path;
 
-         if (!session || !vdrProxyAllowed(wsi, url, name))
+         if (!session || !vdrSplitPath(vdrRequestUri(wsi), name, path) || !vdrProxyAllowed(wsi, name, url))
             return -1;
 
          size_t pos = url.rfind(':');

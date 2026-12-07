@@ -393,6 +393,7 @@ class HomeCtl : public cWebInterface, public Service
 
       virtual int process(bool force = false, bool signal = false);
       virtual int processLua(bool force = false, bool signal = false);
+      int initLua();                                       // the bindings of the LUA scripts (luabind.c)
       virtual int performJobs() { return done; }           // called every loop (1 second)
       int dispatchClientRequest();
       virtual int dispatchSpecialRequest(Event event, json_t* oObject, long client) { return ignore; }

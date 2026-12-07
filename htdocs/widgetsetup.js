@@ -1098,6 +1098,9 @@ function dashboardSetup(did)
 
             $(this).dialog('close');
          },
+         'Abbrechen': function () {
+            $(this).dialog('close');
+         },
          'Ok': function () {
             dashboards[dashboardId].options = {};
             dashboards[dashboardId].options.widgetRadius = Math.max(0, parseInt($("#widgetRadius").val()) || 0);
@@ -1115,9 +1118,6 @@ function dashboardSetup(did)
                                                                                       'symbol' : dashboards[dashboardId].symbol,
                                                                                       'options' : dashboards[dashboardId].options} } });
             socket.send({ "event" : "forcerefresh", "object" : { 'action' : 'dashboards' } });
-            $(this).dialog('close');
-         },
-         'Abbrechen': function () {
             $(this).dialog('close');
          }
       },

@@ -5,7 +5,7 @@
  *
  */
 
-#define _VERSION     "0.1.103"
+#define _VERSION     "0.1.104"
 #define VERSION_DATE "07.12.2026"
 
 #ifdef GIT_REV
@@ -16,6 +16,10 @@
 
 /*
  * ----------------------------------------
+
+2026-12-07: version 0.1.104
+    - bugfix: MQTT: messages > 64 KB sent with a wrong length, broker dropped the connection ('malformed packet', e.g. p4mqttd 'parlist')
+    - change: MQTT: socket errors of send / recv logged by stderr (were lost in the journal)
 
 2026-12-07: version 0.1.103
     - bugfix: web: 304 response without stream end, images not loaded via HTTP/3 (iOS home screen app)

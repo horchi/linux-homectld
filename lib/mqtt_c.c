@@ -1452,12 +1452,16 @@ ssize_t mqtt_pack_publish_request(uint8_t* buf, size_t bufsz,
    const uint8_t* const start = buf;
    ssize_t rv;
    struct mqtt_fixed_header fixed_header;
-   uint16_t remaining_length;
+   uint32_t remaining_length;   // was uint16_t: a message > 64 KB gave a wrong length (broker: 'malformed packet')
    uint8_t inspected_qos;
 
    /* check for null pointers */
    if (buf == NULL || topic_name == NULL)
       return MQTT_ERROR_NULLPTR;
+
+   /* the remaining length of MQTT is limited to 256 MB (rejected by mqtt_pack_fixed_header) */
+   if (application_message_size >= 256 * 1024 * 1024)
+      return MQTT_ERROR_INVALID_REMAINING_LENGTH;
 
    /* inspect QoS level */
    inspected_qos = (publish_flags & MQTT_PUBLISH_QOS_MASK) >> 1; /* mask */

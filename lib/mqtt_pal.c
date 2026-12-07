@@ -115,11 +115,11 @@ ssize_t mqtt_pal_sendall(mqtt_pal_socket_handle fd, const char* buf, size_t len,
 
          if (errno == EINTR)
          {
-            printf("Debug: send() interrupted by signal\n");
+            fprintf(stderr, "Debug: send() interrupted by signal\n");
             // timeout occurred
          }
 
-         printf("::send() result was (%zu) '%s'\n", tmp, strerror(errno));
+         fprintf(stderr, "::send() result was (%zd) '%s'\n", tmp, strerror(errno));
          return MQTT_ERROR_SOCKET_ERROR;
       }
 
@@ -151,13 +151,13 @@ ssize_t mqtt_pal_recvall(mqtt_pal_socket_handle fd, char* buf, size_t bufsz, int
 
       else if (errno == EINTR)
       {
-         printf("Debug: recv() interrupted by signal\n");
+         fprintf(stderr, "Debug: recv() interrupted by signal\n");
          return 0;
       }
 
       else if (rv < 0 && errno != EAGAIN && errno != EWOULDBLOCK)
       {
-         printf("::recv() result was (%zu) '%s'\n", rv, strerror(errno));
+         fprintf(stderr, "::recv() result was (%zd) '%s'\n", rv, strerror(errno));
          return MQTT_ERROR_SOCKET_ERROR;
       }
 

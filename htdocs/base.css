@@ -1064,15 +1064,67 @@ span > select
     margin-left: 50px;
 }
 
-.infoError
+/* login error */
+
+.loginError
 {
-    background-color: red;
-    color: var(--fontColor);
-    text-decoration: none;
-    font-size: 22px;
-    width: 95%;
-    padding: 15px;
-    border-radius: 5px;
+   display: flex;
+   align-items: center;
+   gap: 12px;
+   margin-top: 14px;
+   padding: 10px 14px;
+   text-align: left;
+   font-size: 15px;
+   line-height: 1.35;
+   color: var(--fontColor);
+   background-color: rgba(255, 87, 87, 0.12);
+   border: 1px solid rgba(255, 87, 87, 0.45);
+   border-left: 4px solid var(--red);
+   border-radius: 6px;
+   animation: loginErrorIn 0.25s ease-out;
+}
+
+.loginErrorIcon
+{
+   flex: none;
+   display: inline-flex;
+   align-items: center;
+   justify-content: center;
+   width: 24px;
+   height: 24px;
+   border-radius: 50%;
+   background-color: var(--red);
+   color: white;
+   font-weight: bold;
+}
+
+.loginInvalid
+{
+   border-color: var(--red) !important;
+   box-shadow: 0 0 0 2px rgba(255, 87, 87, 0.35);
+}
+
+.loginShake
+{
+   animation: loginShake 0.4s ease-in-out;
+}
+
+@keyframes loginErrorIn
+{
+   from { opacity: 0; transform: translateY(-4px); }
+   to   { opacity: 1; transform: none; }
+}
+
+@keyframes loginShake
+{
+   0%, 100% { transform: translateX(0); }
+   20%, 60% { transform: translateX(-6px); }
+   40%, 80% { transform: translateX(6px); }
+}
+
+@media (prefers-reduced-motion: reduce)
+{
+   .loginShake, .loginError { animation: none; }
 }
 
 .log

@@ -5,8 +5,8 @@
  *
  */
 
-#define _VERSION     "0.1.104"
-#define VERSION_DATE "07.12.2026"
+#define _VERSION     "0.1.105"
+#define VERSION_DATE "08.12.2026"
 
 #ifdef GIT_REV
 #  define VERSION _VERSION "-GIT" GIT_REV
@@ -16,6 +16,10 @@
 
 /*
  * ----------------------------------------
+
+2026-12-08: version 0.1.105
+    - bugfix: chart: ranges below one day not up to now, end on range change kept at now
+    - bugfix: login: 'Login fehlgeschlagen' on reload of the login page without login
 
 2026-12-07: version 0.1.104
     - bugfix: MQTT: messages > 64 KB sent with a wrong length, broker dropped the connection ('malformed packet', e.g. p4mqttd 'parlist')

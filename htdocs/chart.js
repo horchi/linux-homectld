@@ -309,8 +309,7 @@ function drawCharts(dataObject)
    data.plugins = (data.plugins || []).concat([chartCrosshairPlugin(mutedColor, lanesHeight)]);    // main.js
 
    data.options.scales.yAxes = yAxes;
-   var end = new Date();
-   end.setFullYear(theChartStart.getFullYear(), theChartStart.getMonth(), theChartStart.getDate()+theChartRange);
+   var end = chartAddDays(new Date(theChartStart.getTime()), theChartRange);
 
    $("#chartTitle").html(moment(theChartStart).format('dd DD.MM.YYYY HH:mm') + ' &ndash; ' + moment(end).format('dd DD.MM.YYYY HH:mm'));
    $("#chartSelector").html("");
@@ -816,29 +815,49 @@ Date.prototype.subHours = function(h)
   return this;
 }
 
+// Tage (auch Bruchteile) addieren, ganze Tage per setDate() damit die Uhrzeit über die Sommerzeitumstellung erhalten bleibt
+// (setFullYear() schneidet Bruchteile ab, 0.25 Tage gingen dabei verloren)
+
+function chartAddDays(date, days)
+{
+   var whole = Math.trunc(days);
+   date.setDate(date.getDate() + whole);
+   date.setTime(date.getTime() + Math.round((days - whole) * 24*60*60*1000));
+   return date;
+}
+
 function chartSelect(action)
 {
+   var lastRange = theChartRange;
    theChartRange = parseFloat($("#chartRange").val());
+
+   if (!(theChartRange > 0))
+      theChartRange = lastRange;
+
    console.log("theChartRange: " + theChartRange);
    var sensors = getSensors();
    var now = new Date();
 
    if (action == "next")
-      theChartStart.setFullYear(theChartStart.getFullYear(), theChartStart.getMonth(), theChartStart.getDate()+1);
+      chartAddDays(theChartStart, 1);
    else if (action == "nextmonth")
-      theChartStart.setFullYear(theChartStart.getFullYear(), theChartStart.getMonth(), theChartStart.getDate()+30);
+      chartAddDays(theChartStart, 30);
    else if (action == "nextweek")
-      theChartStart.setFullYear(theChartStart.getFullYear(), theChartStart.getMonth(), theChartStart.getDate()+7);
+      chartAddDays(theChartStart, 7);
    else if (action == "prev")
-      theChartStart.setFullYear(theChartStart.getFullYear(), theChartStart.getMonth(), theChartStart.getDate()-1);
+      chartAddDays(theChartStart, -1);
    else if (action == "prevmonth")
-      theChartStart.setFullYear(theChartStart.getFullYear(), theChartStart.getMonth(), theChartStart.getDate()-30);
+      chartAddDays(theChartStart, -30);
    else if (action == "prevweek")
-      theChartStart.setFullYear(theChartStart.getFullYear(), theChartStart.getMonth(), theChartStart.getDate()-7);
+      chartAddDays(theChartStart, -7);
    else if (action == "now")
-      theChartStart.setFullYear(now.getFullYear(), now.getMonth(), now.getDate()-theChartRange);
-   else if (action == "range")
-      ;
+      theChartStart = chartAddDays(now, -theChartRange);
+   else if (action == "range") {
+      // reichte die Anzeige (bis auf eine Stunde) bis jetzt, bleibt das Ende auf 'jetzt' und der Start wandert mit
+
+      if (chartAddDays(new Date(theChartStart.getTime()), lastRange).getTime() >= now.getTime() - 60*60*1000)
+         theChartStart = chartAddDays(new Date(now.getTime()), -theChartRange);
+   }
    else if (action == "choice")
       ;
    else if (action == "setstart")

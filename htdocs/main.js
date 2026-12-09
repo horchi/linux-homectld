@@ -37,6 +37,7 @@ var syslogFilter = "";
 var sysSvcFilter = "";
 var currentPage = "dashboard";
 var startPage = null;
+var loginRequested = false;      // gettoken sent by doLogin(), only its reject is a failed login
 var actDashboard = -1;
 var actDashboardIndex = -1;
 var s3200State = {};
@@ -949,6 +950,9 @@ function dispatchMessage(message)
       hideProgressDialog();
    }
    else if (event == "token") {
+      let wasLoginRequest = loginRequested;
+      loginRequested = false;
+
       localStorage.setItem(storagePrefix + 'Token', jMessage.object.value);
       localStorage.setItem(storagePrefix + 'User', jMessage.object.user);
       localStorage.setItem(storagePrefix + 'Rights', jMessage.object.rights);
@@ -961,8 +965,8 @@ function dispatchMessage(message)
          startPage = null;          // the following 'ready' must not switch away from the login page
          currentPage = 'login';
          initLogin();
-         if (document.getElementById("confirm"))
-            document.getElementById("confirm").innerHTML = "<div class=\"infoError\"><b><center>Login fehlgeschlagen</center></b></div>";
+         if (wasLoginRequest)
+            showLoginError(jMessage.object.user);
       }
    }
    else if (event == "dashboards") {
@@ -1778,6 +1782,41 @@ function initLogin()
    document.getElementById("user").focus();
 }
 
+//***************************************************************************
+// Login Error
+//   keep the user, clear and mark the password, shake the form; the hint
+//   disappears as soon as the password is edited again
+//***************************************************************************
+
+function showLoginError(user)
+{
+   let form = document.getElementById("loginContainer");
+   let password = document.getElementById("password");
+
+   if (!form || !password)
+      return;
+
+   document.getElementById("user").value = user ? user : "";
+   password.value = "";
+   password.classList.add("loginInvalid");
+   password.focus();
+
+   document.getElementById("confirm").innerHTML =
+      '<div class="loginError" role="alert">' +
+      '  <span class="loginErrorIcon">!</span>' +
+      '  <span><b>Anmeldung fehlgeschlagen</b><br>Benutzer oder Passwort falsch</span>' +
+      '</div>';
+
+   form.classList.remove("loginShake");
+   void form.offsetWidth;             // restart the animation
+   form.classList.add("loginShake");
+
+   password.addEventListener("input", function() {
+      password.classList.remove("loginInvalid");
+      document.getElementById("confirm").innerHTML = "";
+   }, { once: true });
+}
+
 function showSyslog(log)
 {
    showControlContainer();
@@ -2574,6 +2613,7 @@ function toggleIo(address, type, scale = -1)
 function doLogin()
 {
    // console.log("login: " + $("#user").val() + " : " + $.md5($("#password").val()));
+   loginRequested = true;
    socket.send({ "event": "gettoken", "object":
                  { "user": $("#user").val(),
                    "password": $.md5($("#password").val()) }

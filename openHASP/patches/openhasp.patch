@@ -485,3 +485,16 @@ index 7d076d1..a435dfb 100644
          size_t length = strlen(data.payload);
          dispatch_topic_payload(data.topic, data.payload, length > 0, TAG_MQTT);
          hasp_free(data.topic);
+diff --git a/src/sys/net/hasp_time.cpp b/src/sys/net/hasp_time.cpp
+index 3a19304..074c875 100644
+--- a/src/sys/net/hasp_time.cpp
++++ b/src/sys/net/hasp_time.cpp
+@@ -661,7 +661,7 @@ bool timeGetConfig(const JsonObject& settings)
+ 
+     nvs_user_begin(preferences, "time", true);
+     settings["zone"]   = preferences.getString("zone", TIMEZONE);
+-    settings["region"] = preferences.getString("region", "etc");
++    settings["region"] = preferences.getString("region", TIMEREGION);
+     settings["ntp"][0] = preferences.getString("ntp1", NTPSERVER1);
+     settings["ntp"][1] = preferences.getString("ntp2", NTPSERVER2);
+     settings["ntp"][2] = preferences.getString("ntp3", NTPSERVER3);

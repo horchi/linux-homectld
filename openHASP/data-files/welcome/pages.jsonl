@@ -5,6 +5,8 @@
 {"page":1,"id":2,"obj":"label","x":0,"y":175,"w":800,"h":110,"text":"Willkommen","align":"center","text_font":96,"text_color":"#ffffff","click":false}
 {"page":1,"id":3,"obj":"label","x":0,"y":290,"w":800,"h":40,"text":"warte auf WLAN und homectld ...","align":"center","text_font":24,"text_color":"#808080","click":false}
 {"page":1,"id":4,"obj":"btn","x":250,"y":370,"w":300,"h":64,"text":"Einrichten","text_font":32,"text_color":"#ffffff","bg_color":"#2177AD","bg_grad_dir":0,"border_width":0,"radius":8,"action":{"up":"custom/setup"}}
+{"page":1,"id":5,"obj":"label","x":24,"y":16,"w":220,"h":60,"template":"%H:%M","align":"left","text_font":48,"text_color":"#e0e0e0","click":false}
+{"page":1,"id":6,"obj":"label","x":24,"y":76,"w":220,"h":30,"template":"%d.%m.%Y","align":"left","text_font":24,"text_color":"#a0a0a0","click":false}
 {"page":2,"id":0,"swipe":true,"next":1,"prev":1,"bg_color":"#000000","bg_grad_dir":0}
 {"page":2,"id":1,"obj":"label","x":30,"y":24,"w":90,"h":90,"text":"󰟑","text_font":"mdi_72","text_color":"#2177AD","click":false}
 {"page":2,"id":2,"obj":"label","x":120,"y":34,"w":640,"h":70,"text":"homectld","text_font":64,"text_color":"#ffffff","click":false}

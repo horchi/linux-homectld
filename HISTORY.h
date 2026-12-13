@@ -5,8 +5,8 @@
  *
  */
 
-#define _VERSION     "0.1.105"
-#define VERSION_DATE "08.12.2026"
+#define _VERSION     "0.1.106"
+#define VERSION_DATE "13.12.2026"
 
 #ifdef GIT_REV
 #  define VERSION _VERSION "-GIT" GIT_REV
@@ -16,6 +16,9 @@
 
 /*
  * ----------------------------------------
+
+2026-12-13: version 0.1.106
+    - change: HASP panel firmware: default timezone Europe/Berlin (was UTC)
 
 2026-12-08: version 0.1.105
     - bugfix: chart: ranges below one day not up to now, end on range change kept at now

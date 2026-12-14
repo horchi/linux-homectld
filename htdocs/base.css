@@ -4340,6 +4340,16 @@ table.tableMultiCol td
     color: var(--neutral4);
 }
 
+.lmcPlSource
+{
+    margin-right: 5px;
+}
+
+.lmcPlSource_spotify
+{
+    color: #1db954;
+}
+
 .lmcPlCurrent > span:nth-child(2) > div:nth-child(1),
 .lmcPlItem > span:nth-child(3)
 {
@@ -4349,6 +4359,21 @@ table.tableMultiCol td
 .lmcPlItem > span:nth-child(3)
 {
     font-size: 24px;
+}
+
+.lmcPlItem > span.lmcPlRemove
+{
+    flex: 0 0 auto;
+    font-size: 20px;
+    padding: 4px;
+    color: var(--neutral4);
+    border-radius: 6px;
+}
+
+.lmcPlItem > span.lmcPlRemove:hover
+{
+    color: var(--red);
+    background-color: var(--neutral2);
 }
 
 /* Menü (ersetzt die linke Spalte) */

@@ -527,6 +527,33 @@ std::string Deconz::macOf(const char* type, uint address)
    return "";
 }
 
+//***************************************************************************
+// Is Reachable
+//   the last 'reachable' of a light (DZL) or sensor (DZS) reported by deCONZ,
+//   true if unknown (e.g. groups, no report yet)
+//***************************************************************************
+
+bool Deconz::isReachable(const char* type, uint address)
+{
+   cMyMutexLock lock(&mapsMutex);
+
+   const std::map<std::string,uint>* map {strcmp(type, "DZL") == 0 ? &lights : strcmp(type, "DZS") == 0 ? &sensors : nullptr};
+
+   if (!map)
+      return true;
+
+   for (const auto& [uuid, addr] : *map)
+   {
+      if (addr != address)
+         continue;
+
+      auto it {reachables.find(uuid)};
+      return it == reachables.end() || it->second;
+   }
+
+   return true;
+}
+
 int Deconz::toggle(const char* type, uint address, bool state, int bri, int transitiontime, bool explicitState)
 {
    json_t* jArray {};

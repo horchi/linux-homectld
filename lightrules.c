@@ -106,6 +106,11 @@ bool HomeCtl::lightTargetState(const std::string& target)
    if (!sensors.count(type) || !sensors[type].count(address))
       return false;
 
+   // a not reachable light keeps its last state (e.g. 'on') - it would turn every toggle into 'off'
+
+   if (type == "DZL" && !deconz.isReachable(type.c_str(), address))
+      return false;
+
    return sensors[type][address].state;
 }
 

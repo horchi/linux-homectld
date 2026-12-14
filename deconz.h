@@ -49,6 +49,7 @@ class Deconz : public LightBackend
       int processDevices(json_t* jData, const std::string& kind);
 
       std::string macOf(const char* type, uint address);   // MAC of a light / sensor (as in the deCONZ log)
+      bool isReachable(const char* type, uint address);    // last 'reachable' of a light / sensor, true if unknown
       long addressOf(const char* kind, const char* uuid);  // address of a 'light' / 'sensor' by its uniqueid, na if unknown
       void forget(const char* kind, const char* uuid);     // a deleted light / sensor (table and map)
       time_t knownSince(const char* kind, const char* uuid);   // first seen by homectld (insert into deconzl / deconzs), 0 if unknown

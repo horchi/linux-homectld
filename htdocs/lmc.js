@@ -117,7 +117,9 @@ function initLmc()
                .append(lmcButton('lmcBtnBurgerMenu', 'mdi-menu', 'Menü', 'lmcButtonSmall', function() { onMenu(); }))
                .append(lmcButton('btnLmcRepeat', 'mdi-repeat', 'Wiederholen', 'lmcButtonSmall', function() { lmcAction('repeat'); }))
                .append(lmcButton('btnLmcShuffle', 'mdi-shuffle-variant', 'Zufällige Reihenfolge', 'lmcButtonSmall', function() { lmcAction('shuffle'); }))
-               .append(lmcButton('btnLmcRandonTracks', 'mdi-dice-multiple', 'Zufallstitel', 'lmcButtonSmall', function() { lmcAction('randomTracks'); })))
+               .append(lmcButton('btnLmcRandonTracks', 'mdi-dice-multiple', 'Zufallstitel', 'lmcButtonSmall', function() { lmcAction('randomTracks'); }))
+               .append(lmcButton('btnLmcSavePlaylist', 'mdi-content-save', 'Playlist speichern', 'lmcButtonSmall', function() { lmcSavePlaylist(); }))
+               .append(lmcButton('btnLmcClearPlaylist', 'mdi-playlist-remove', 'Playlist leeren', 'lmcButtonSmall', function() { if (confirm('Playlist leeren?')) lmcAction('clearPlaylist'); })))
        .append($('<div></div>')
                .addClass('lmcGroup')
                .append(lmcButton('btnLmcMute', 'mdi-volume-off', 'Stumm', 'lmcButtonSmall', function() { lmcAction('muteToggle'); }))
@@ -255,6 +257,21 @@ function lmcSyncDialog()
    });
 }
 
+function lmcSavePlaylist()
+{
+   if (!lmcData.playlist || !lmcData.playlist.length) {
+      alert('Die Playlist ist leer.');
+      return;
+   }
+
+   let name = prompt('Playlist speichern unter:', '');
+
+   if (!name || !name.trim())
+      return;
+
+   socket.send({ 'event' : 'lmcaction', 'object' : { 'action' : 'savePlaylist', 'name' : name.trim() } });
+}
+
 function lmcAction(action)
 {
    socket.send({ 'event' : 'lmcaction', 'object' : { 'action' : action } });
@@ -377,6 +394,15 @@ function updateButtons()
    $('#lmcContainer').toggleClass('lmcPaused', mode != 'play');
 }
 
+// Quelle der Titel in der Playlist (vom Daemon anhand der URL ermittelt)
+
+const lmcSources = {
+   'local'   : { 'icon' : 'mdi-folder-music', 'name' : 'Lokal' },
+   'spotify' : { 'icon' : 'mdi-spotify',      'name' : 'Spotify' },
+   'stream'  : { 'icon' : 'mdi-radio',        'name' : 'Stream / Radio' },
+   'other'   : { 'icon' : 'mdi-web',          'name' : 'Sonstige' }
+};
+
 function updatePlaylist()
 {
    $('#lmcPlaylist').empty();
@@ -396,6 +422,8 @@ function updatePlaylist()
    // console.log("staring playlist display at", startWith, "of", lmcData.playlist.length, " : ", lmcData.playlist[startWith].title, " visibleCount:", visibleCount);
 
    for (let i = startWith; i < lmcData.playlist.length; i++) {
+      let source = lmcSources[lmcData.playlist[i].source] ? lmcData.playlist[i].source : 'other';
+
       $('#lmcPlaylist')
          .append($('<div></div>')
                  .attr('id', 'plItem_' + i)
@@ -411,10 +439,22 @@ function updatePlaylist()
                          .append($('<div></div>')
                                  .html(lmcData.playlist[i].title))
                          .append($('<div></div>')
-                                 .html([lmcData.playlist[i].artist, lmcData.playlist[i].album].filter(function(v) { return v; }).join(' · ')))
+                                 .append($('<span></span>')
+                                         .addClass('mdi ' + lmcSources[source].icon + ' lmcPlSource lmcPlSource_' + source)
+                                         .attr('title', lmcSources[source].name))
+                                 .append($('<span></span>')
+                                         .html([lmcData.playlist[i].artist, lmcData.playlist[i].album].filter(function(v) { return v; }).join(' · '))))
                         )
                  .append($('<span></span>')
                          .addClass(i != lmcData.state.plIndex ? '' : 'mdi ' + (lmcData.state.mode == 'play' ? 'mdi-volume-high' : 'mdi-pause')))
+                 .append($('<span></span>')
+                         .addClass('mdi mdi-close lmcPlRemove')
+                         .attr('title', 'Aus der Playlist entfernen')
+                         .click(function(event) {
+                            event.stopPropagation();
+                            let index = $(this).parent().attr('id').substring($(this).parent().attr('id').indexOf("_") + 1);
+                            socket.send({ 'event' : 'lmcaction', 'object' : { 'action' : 'remove', 'id' : index } });
+                         }))
                 );
    }
 }

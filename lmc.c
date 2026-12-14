@@ -370,6 +370,26 @@ int HomeCtl::lmcPlayers2Json(json_t* obj)
    return success;
 }
 
+//***************************************************************************
+// Track Source - derived by the scheme of the track url
+//   file://...  local, spoton://... (SpotOn) or spotify:...  Spotify,
+//   http(s)://...  stream (radio)
+//***************************************************************************
+
+static const char* lmcTrackSource(const std::string& url)
+{
+   if (url.rfind("file:", 0) == 0)
+      return "local";
+
+   if (url.rfind("spoton:", 0) == 0 || url.rfind("spotify:", 0) == 0)
+      return "spotify";
+
+   if (url.rfind("http:", 0) == 0 || url.rfind("https:", 0) == 0)
+      return "stream";
+
+   return "other";
+}
+
 int HomeCtl::lmcPlaylist2Json(json_t* obj)
 {
    // playlist
@@ -387,6 +407,7 @@ int HomeCtl::lmcPlaylist2Json(json_t* obj)
       json_object_set_new(oTrack, "title", json_string(track->title.c_str()));
       json_object_set_new(oTrack, "artist", json_string(track->artist.c_str()));
       json_object_set_new(oTrack, "album", json_string(track->album.c_str()));
+      json_object_set_new(oTrack, "source", json_string(lmcTrackSource(track->file)));
 
       std::string url;
 
@@ -721,6 +742,10 @@ int HomeCtl::performLmcAction(json_t* oObject, long client)
       sprintf(par, "%d", seconds);
       lmc->restQuery("time", {par});
    }
+   else if (action == "clearPlaylist")
+      lmc->restQuery("playlist", {"clear"});
+   else if (action == "remove" && id.length())
+      lmc->restQuery("playlist", {"delete", id});
    else if (action == "play" && id.length())
       lmc->restQuery("playlist", {"index", id});   // lmc->track(atoi(id.c_str()));
    else if (action == "play")
@@ -745,8 +770,19 @@ int HomeCtl::performLmcAction(json_t* oObject, long client)
       lmc->restQuery("mixer", {"volume", "+5"});
    else if (action == "muteToggle")
       lmc->restQuery("mixer", {"muting", "toggle"});
-   // else if (action == "savePlaylist")
-   //    lmc->restQuery("playlist", { "save", mac));
+   else if (action == "savePlaylist")
+   {
+      // save the current playlist (waitlist) as a playlist of the server, an existing
+      //   one with the same name will be overwritten
+
+      std::string name {getStringFromJson(oObject, "name", "")};
+
+      if (!name.empty())
+      {
+         tell(eloLmc, "[LMC] Saving current playlist as '%s'", name.c_str());
+         lmc->restQuery("playlist", {"save", name, "silent:1"});
+      }
+   }
    else if (action == "syncPlayers")
    {
       // 'sync' - attach the players to the current one, 'unsync' - remove them from their group

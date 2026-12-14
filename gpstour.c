@@ -41,6 +41,8 @@
  *  hold, or homectld down) the WEBIF connects begin and end by a line; ended without fix the next
  *  point gives the end position ('endlat' / 'endlon') and the distance of the crossing. The ferry
  *  time and distance are not driving time / distance (consumption by GPS, 'Fahrzeit').
+ *
+ *  Trips (several tours and the events between them, e.g. a journey of some weeks) see gpstrip.c.
  */
 
 #include <cmath>
@@ -1059,7 +1061,7 @@ int HomeCtl::gpsTourPoints2Json(json_t* obj, long id)
 
 int HomeCtl::gpsTourEventStore(json_t* obj, std::string& error)
 {
-   static const std::set<std::string> types {"fuel", "toll", "pause", "night", "note", "ferry"};
+   static const std::set<std::string> types {"fuel", "toll", "pause", "night", "camping", "note", "ferry"};
 
    long id {getLongFromJson(obj, "id", 0)};
    std::string type {getStringFromJson(obj, "type", "")};
@@ -1085,17 +1087,30 @@ int HomeCtl::gpsTourEventStore(json_t* obj, std::string& error)
    }
    else
    {
+      static const std::set<std::string> tripTypes {"fuel", "toll", "pause", "night", "camping", "note"};
+
       long tourId {getLongFromJson(obj, "tourid", gpsTour.id)};
-      bool standalone {json_object_get(obj, "tourid") && !tourId && type == "fuel"};   // fuel stop outside of a tour ('tourid': 0)
+      bool standalone {json_object_get(obj, "tourid") && !tourId};   // outside of a tour ('tourid': 0)
 
       if (!tourId && !standalone)
       {
+         tableGpsTourEvents->reset();
          error = "Keine Tour aktiv";
          return fail;
       }
 
-      if (type == "ferry" && (tourId != gpsTour.id || gpsTour.ferryEventId))
+      // outside of a tour: a fuel stop always, the other costs only within a trip (no ferry, it is tour-bound)
+
+      if (standalone && type != "fuel" && (!tripTypes.count(type) || !gpsTripAt(getLongFromJson(obj, "time", time(0)))))
       {
+         tableGpsTourEvents->reset();
+         error = tripTypes.count(type) ? "Ohne Tour nur innerhalb einer Reise" : "Dieses Ereignis nur in einer Tour";
+         return fail;
+      }
+
+      if (type == "ferry" && (!tourId || tourId != gpsTour.id || gpsTour.ferryEventId))
+      {
+         tableGpsTourEvents->reset();
          error = gpsTour.ferryEventId ? "Die Fähre ist bereits aktiv" : "Eine Fähre nur in der aktiven Tour";
          return fail;
       }
@@ -1196,6 +1211,8 @@ int HomeCtl::gpsTourEvents2Json(json_t* obj, long tourId, long odometerStart, lo
    double fuelCosts {0.0};
    double tollCosts {0.0};
    double otherCosts {0.0};
+   double nightCosts {0.0};         // night stops
+   double campingCosts {0.0};       // camp sites
    double liters {0.0};
    double litersCounted {0.0};      // liters with a known odometer distance (for the average)
    double litersCountedGps {0.0};   // liters with a known GPS distance
@@ -1388,6 +1405,10 @@ int HomeCtl::gpsTourEvents2Json(json_t* obj, long tourId, long odometerStart, lo
       }
       else if (type == "toll")
          tollCosts += price;
+      else if (type == "night")
+         nightCosts += price;
+      else if (type == "camping")
+         campingCosts += price;
       else
          otherCosts += price;
 
@@ -1440,12 +1461,14 @@ int HomeCtl::gpsTourEvents2Json(json_t* obj, long tourId, long odometerStart, lo
    json_object_set_new(oTotals, "fuelCosts", json_real(fuelCosts));
    json_object_set_new(oTotals, "tollCosts", json_real(tollCosts));
    json_object_set_new(oTotals, "otherCosts", json_real(otherCosts));
+   json_object_set_new(oTotals, "nightCosts", json_real(nightCosts));
+   json_object_set_new(oTotals, "campingCosts", json_real(campingCosts));
    json_object_set_new(oTotals, "ferries", json_integer(ferries));
    json_object_set_new(oTotals, "ferryTime", json_integer(ferryTime));
    json_object_set_new(oTotals, "ferryDistance", json_real(ferryDistance));
    json_object_set_new(oTotals, "ferryCosts", json_real(ferryCosts));
    json_object_set_new(oTotals, "gpsDistance", tourId == gpsTour.id ? json_real(gpsTour.distance) : json_null());   // active tour: its distance at this moment (WEBIF, ferry growth)
-   json_object_set_new(oTotals, "totalCosts", json_real(fuelCosts + tollCosts + otherCosts + ferryCosts));
+   json_object_set_new(oTotals, "totalCosts", json_real(fuelCosts + tollCosts + otherCosts + nightCosts + campingCosts + ferryCosts));
    json_object_set_new(oTotals, "liters", json_real(liters));
    json_object_set_new(oTotals, "odometerStart", json_integer(odometerStart));
    json_object_set_new(oTotals, "odometerEnd", json_integer(odometerEnd));
@@ -1586,11 +1609,13 @@ int HomeCtl::gpsTourPushState(long client)
 //   { "action": "stop", "stop": <time>, "odometer": <km> }
 //   { "action": "delete", "id": <id> }
 //   { "action": "rename", "id": <id>, "name": "<name>", "odometer": <km>, "odometerend": <km>, "comment": "<text>" }   (all but the name optional)
-//   { "action": "event", "id": <id>, "tourid": <id>, "type": "fuel|toll|pause|night|note|ferry", "time": <time>,   ('halt' only with id: note)
+//   { "action": "event", "id": <id>, "tourid": <id>, "type": "fuel|toll|pause|night|camping|note|ferry", "time": <time>,   ('halt' only with id: note)
 //                        "odometer": <km>, "amount": <l>, "full": true|false, "price": <EUR>, "note": "<text>" }   -> insert / update
-//                        ("tourid": 0 with type 'fuel' -> fuel stop outside of a tour, 'time' optional, default now)
+//                        ("tourid": 0 -> outside of a tour: type 'fuel' always, 'toll|pause|night|camping|note' only within a trip,
+//                         'time' optional, default now)
 //   { "action": "eventdelete", "id": <id> }
 //   { "action": "ferryend" }                     -> ends the ferry of the active tour (started by an event 'ferry')
+//   { "action": "trip..." }                      -> the trips, see performGpsTrip() (gpstrip.c)
 //***************************************************************************
 
 int HomeCtl::performGpsTour(json_t* obj, long client)
@@ -1598,7 +1623,13 @@ int HomeCtl::performGpsTour(json_t* obj, long client)
    std::string action {getStringFromJson(obj, "action", "list")};
 
    if (action == "list")
+   {
+      gpsTripPushState(client);
       return gpsTourPushState(client);
+   }
+
+   if (action.rfind("trip", 0) == 0)          // the trips (gpstrip.c)
+      return performGpsTrip(obj, client);
 
    if (action == "fuellist")
    {

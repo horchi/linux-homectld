@@ -5,7 +5,7 @@
  *
  */
 
-#define _VERSION     "0.1.106"
+#define _VERSION     "0.1.107"
 #define VERSION_DATE "13.12.2026"
 
 #ifdef GIT_REV
@@ -16,6 +16,14 @@
 
 /*
  * ----------------------------------------
+
+2026-12-13: version 0.1.107
+    - added:  GPS: trips bracket tours and standalone events by time, costs and consumption of the whole trip (new table 'gpstrips')
+    - added:  GPS: event 'camping' (camp site costs), night stop and camping costs shown separately
+    - added:  gpsmqtt: u-blox M10 receiver settings via UBX CFG-VALSET (e.g. Radiolink SE100), udev rule for the SE100 adapter
+    - change: gpsmqtt, weewxmqtt: paho-mqtt 2.x callback API (no deprecation warning), paho 1.x still supported
+    - change: gpsmqtt: status mode (-s) exits after 10 s without valid NMEA (wrong baud rate or wiring)
+    - bugfix: gpsmqtt.service: depends on systemd-udevd.service (alias udev.service missing on newer Ubuntu)
 
 2026-12-13: version 0.1.106
     - change: HASP panel firmware: default timezone Europe/Berlin (was UTC)

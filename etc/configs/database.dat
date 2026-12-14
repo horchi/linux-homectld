@@ -219,6 +219,26 @@ Table gpstours
    COMMENT              "free text for the whole tour"  comment              Text      2000 Data,
 }
 
+// ----------------------------------------------------------------
+// Table GpsTrips (a journey over days / weeks: brackets the tours and the
+//   standalone events by its time range START - STOP)
+// ----------------------------------------------------------------
+
+Table gpstrips
+{
+   ID                   ""                                                       id                   UInt         4 Primary|Autoinc,
+
+   INSSP                ""                                                       inssp                Int          0 Meta,
+   UPDSP                ""                                                       updsp                Int          0 Meta,
+
+   NAME                 ""                                                       name                 Ascii      100 Data,
+   START                "tours starting and standalone events from here on belong to the trip"  starttime  DateTime  0 Data,
+   STOP                 "NULL -> trip is active"                                 stoptime             DateTime     0 Data,
+   ODOMETER             "[km] at start (optional, else of the first tour)"       odometer             Int         10 Data,
+   ODOMETEREND          "[km] at the end (optional, else of the last tour)"      odometerend          Int         10 Data,
+   COMMENT              "free text for the whole trip"                           comment              Text      2000 Data,
+}
+
 Table gpstourevents
 {
    ID                   ""                                                              id                   UInt         4 Primary|Autoinc,
@@ -228,7 +248,7 @@ Table gpstourevents
 
    TOURID               ""                                                              tourid               UInt        10 Data,
    TIME                 ""                                                              time                 DateTime     0 Data,
-   TYPE                 "fuel, toll, pause, night, note, ferry, halt (automatic)"       type                 Ascii       10 Data,
+   TYPE                 "fuel, toll, pause, night, camping, note, ferry, halt (automatic)"  type                 Ascii       10 Data,
    ENDTIME              "halt: end of the standstill, ferry: end of the crossing"       endtime              DateTime     0 Data,
    LAT                  ""                                                              lat                  Float      126 Data,
    LON                  ""                                                              lon                  Float      126 Data,

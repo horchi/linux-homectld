@@ -53,7 +53,7 @@ If you like the project and want to support it
 - Light and blind control by fixed times or sun times,
   rules for switches and motion sensors, shading of the blinds - see [Light and Blind Control](doc/lights.md)
 - Tire pressure (TPMS) of Bluetooth valve caps via an ESP32 and MQTT - see [TPMS](doc/tpms.md)
-- GPS position, recording of tours with fuel stops, costs and consumption, TV dish alignment - see [GPS Tours](doc/gps.md)
+- GPS position, recording of tours with fuel stops, costs and consumption, trips over several tours, TV dish alignment - see [GPS Tours](doc/gps.md)
 - openHASP touch panels as wall or vehicle display - see [HASP Panel](doc/hasp.md)
 - Garmin Connect activities - see [Garmin Activities](doc/garmin.md)
 - Lua scripts for calculated values and outputs - see [Lua Interface](doc/lua.md)
@@ -83,7 +83,7 @@ If you like the project and want to support it
 | [Fröling S 3200](doc/p4.md) | heating control via the service p4mqttd: sensors, page with service menu / errors / pellets / schema, mails, taking over the data of the p4d |
 | [HomeMatic](doc/homematic.md) | blind actuators via CUL stick (hmmqtt) or Node-RED / CCU |
 | [Tire Pressure (TPMS)](doc/tpms.md) | Bluetooth valve caps via ESP32 |
-| [GPS Tours](doc/gps.md) | live position, tour recording, ferries, dish alignment, fuel stops and consumption |
+| [GPS Tours](doc/gps.md) | live position, tour recording, trips, ferries, dish alignment, fuel stops and consumption |
 | [HASP Panel](doc/hasp.md) | openHASP touch panel as display |
 | [Garmin Activities](doc/garmin.md) | activities of a Garmin Connect account |
 | [MQTT Converter](doc/mqtt-converter.md) | converter scripts for MQTT messages of foreign devices (e.g. TASMOTA), setup page, test |

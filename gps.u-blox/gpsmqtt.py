@@ -20,6 +20,7 @@ syslog.openlog(ident="gpsmqtt", logoption=syslog.LOG_PID)
 # Hardware Config (defaults, options -d / -b)
 SERIAL_PORT = "/dev/ttyGps"
 BAUDRATE = 9600
+NMEA_TIMEOUT = 10        # [seconds] status mode (-s) without valid NMEA -> exit
 
 # Global State to match your framework patterns
 initial = True
@@ -30,6 +31,7 @@ args = None
 #  port open and on every 'config' message: { "action": "config", "staticHold": <cm/s>, "dynModel": 0|4, "galileo": true|false }
 ubloxConfig = None
 ubloxConfigPending = False
+ubloxValset = None       # None: not yet known, True: configuration interface (u-blox M10), False: legacy CFG-NAV5 (u-blox 7 / 8)
 
 # ── homectld widget parameters ────────────────────────────────────────────────
 # address → parameter JSON appended on initial publish
@@ -170,8 +172,14 @@ def getAddress(lat, lng):
     return "Unknown"
 
 # ── u-blox receiver settings (UBX protocol) ───────────────────────────────────
-# CFG-NAV5: dynamic platform model (0 portable, 4 automotive) and static hold threshold [cm/s]
+# dynamic platform model (0 portable, 4 automotive) and static hold threshold [cm/s]
 #  (below this speed the receiver freezes the position - no drift at standstill)
+# u-blox 7 / 8: legacy message CFG-NAV5 (and CFG-GNSS for Galileo)
+# u-blox M10:   configuration interface CFG-VALSET / CFG-VALGET with the keys CFG-NAVSPG-DYNMODEL,
+#               CFG-MOT-GNSSSPEED_THRS and CFG-SIGNAL-GAL_ENA (the M10 still acknowledges CFG-NAV5 and
+#               CFG-GNSS, but CFG-GNSS would apply the M8 system selection - BeiDou off)
+# the receiver type is detected by a CFG-VALGET poll (unknown to u-blox 7 / 8), the settings are written
+#  to the RAM layer only (they are applied again on every port open)
 
 def ubxFrame(cls, mid, payload=b''):
     body = bytes([cls, mid, len(payload) & 0xff, len(payload) >> 8]) + payload
@@ -197,8 +205,97 @@ def ubxRead(ser, cls, mid, wait=1.5):
             return buf[i+6:i+6+n]
     return None
 
+def ubxAck(ser, cls, mid, wait=1.5):
+    # True on ACK-ACK, False on ACK-NAK, None without answer (the pending NMEA line is lost)
+    buf = b''
+    t0 = time.time()
+    while time.time() - t0 < wait:
+        buf += ser.read(256)
+        i = 0
+        while True:
+            i = buf.find(b'\xb5\x62\x05', i)
+            if i < 0 or len(buf) < i + 8:
+                break
+            if buf[i+3] in (0x00, 0x01) and buf[i+6] == cls and buf[i+7] == mid:
+                return buf[i+3] == 0x01
+            i += 2
+    return None
+
+# configuration interface (u-blox M10): key ID bits 28..30 give the value size
+
+CFG_NAVSPG_DYNMODEL    = 0x20110021   # E1  0 portable, 4 automotive
+CFG_MOT_GNSSSPEED_THRS = 0x20250038   # U1  static hold threshold [cm/s]
+CFG_SIGNAL_GAL_ENA     = 0x10310021   # L   Galileo enable
+CFG_SIGNAL_GAL_E1_ENA  = 0x10310007   # L   Galileo E1
+
+CFG_SIGNAL_NAMES = {0x1031001f: 'GPS', 0x10310020: 'SBAS', 0x10310021: 'Galileo',
+                    0x10310022: 'BeiDou', 0x10310024: 'QZSS', 0x10310025: 'GLONASS'}
+
+def cfgValueSize(key):
+    return {1: 1, 2: 1, 3: 2, 4: 4, 5: 8}.get((key >> 28) & 0x07, 0)
+
+def ubxValset(ser, items):
+    # items: [(key, value), ...] - version 0, layer RAM; NAK and nothing applied if any key is unknown
+    payload = bytes([0, 0x01, 0, 0])
+    for key, value in items:
+        payload += key.to_bytes(4, 'little') + int(value).to_bytes(cfgValueSize(key), 'little')
+    ser.write(ubxFrame(0x06, 0x8a, payload))
+    return ubxAck(ser, 0x06, 0x8a)
+
+def ubxValget(ser, keys):
+    # { key: value } of the RAM layer, None on NAK or without answer
+    ser.write(ubxFrame(0x06, 0x8b, bytes([0, 0, 0, 0]) + b''.join(k.to_bytes(4, 'little') for k in keys)))
+    data = ubxRead(ser, 0x06, 0x8b)
+    if data is None or len(data) < 4:
+        return None
+    values = {}
+    i = 4
+    while i + 4 <= len(data):
+        key = int.from_bytes(data[i:i+4], 'little')
+        n = cfgValueSize(key)
+        if n == 0 or i + 4 + n > len(data):
+            break
+        values[key] = int.from_bytes(data[i+4:i+4+n], 'little')
+        i += 4 + n
+    return values
+
+def ubloxApplyValset(ser, dynModel, staticHold):
+    ack = ubxValset(ser, [(CFG_NAVSPG_DYNMODEL, dynModel), (CFG_MOT_GNSSSPEED_THRS, staticHold)])
+
+    if not ack:
+        tell(0, f"u-blox: CFG-VALSET {'rejected' if ack is False else 'not answered'} (dynModel {dynModel}, staticHold {staticHold} cm/s)")
+        return
+
+    cfg = ubxValget(ser, [CFG_NAVSPG_DYNMODEL, CFG_MOT_GNSSSPEED_THRS])
+
+    if cfg and CFG_NAVSPG_DYNMODEL in cfg and CFG_MOT_GNSSSPEED_THRS in cfg:
+        hold = cfg[CFG_MOT_GNSSSPEED_THRS]
+        tell(0, f"u-blox M10: CFG-VALSET set, dynModel {cfg[CFG_NAVSPG_DYNMODEL]}, staticHold {hold} cm/s ({hold * 0.036:.1f} km/h)")
+    else:
+        tell(0, f"u-blox M10: CFG-VALSET set (dynModel {dynModel}, staticHold {staticHold} cm/s)")
+
+    if ubloxConfig.get('galileo'):
+        ubloxEnableGalileoValset(ser)
+
+def ubloxEnableGalileoValset(ser):
+    # the M10 has Galileo on by default - only set if it is off (a change restarts the GNSS subsystem)
+    keys = list(CFG_SIGNAL_NAMES.keys())
+    cfg = ubxValget(ser, keys)
+
+    if cfg is not None and cfg.get(CFG_SIGNAL_GAL_ENA) == 0:
+        ack = ubxValset(ser, [(CFG_SIGNAL_GAL_ENA, 1), (CFG_SIGNAL_GAL_E1_ENA, 1)])
+        if not ack:
+            tell(0, "u-blox M10: enabling Galileo (CFG-SIGNAL-GAL_ENA) not acknowledged")
+            return
+        time.sleep(0.5)     # the GNSS subsystem restarts, wait before the next command
+        cfg = ubxValget(ser, keys)
+
+    if cfg:
+        enabled = [CFG_SIGNAL_NAMES[k] for k in keys if cfg.get(k)]
+        tell(0, "u-blox M10: enabled systems: " + ", ".join(enabled))
+
 def ubloxApplyConfig(ser):
-    global ubloxConfigPending
+    global ubloxConfigPending, ubloxValset
     ubloxConfigPending = False
 
     if ubloxConfig is None or ser is None or not ser.is_open:
@@ -213,7 +310,15 @@ def ubloxApplyConfig(ser):
     payload[22] = staticHold
 
     try:
-        ack = None
+        if ubloxValset is None:
+            ubloxValset = ubxValget(ser, [CFG_NAVSPG_DYNMODEL]) is not None
+            tell(1, "u-blox: receiver with configuration interface (M10), using CFG-VALSET" if ubloxValset
+                 else "u-blox: no configuration interface (u-blox 7 / 8), using CFG-NAV5")
+
+        if ubloxValset:
+            ubloxApplyValset(ser, dynModel, staticHold)
+            return
+
         for attempt in range(2):
             ser.write(ubxFrame(0x06, 0x24, bytes(payload)))
             ack = ubxRead(ser, 0x05, 0x01)
@@ -234,7 +339,7 @@ def ubloxApplyConfig(ser):
         if ubloxConfig.get('galileo'):
             ubloxEnableGalileo(ser)
     except (serial.SerialException, OSError) as e:
-        tell(0, f"u-blox: setting CFG-NAV5 failed: {e}")
+        tell(0, f"u-blox: setting the receiver configuration failed: {e}")
 
 # CFG-GNSS (u-blox 8): GPS + Galileo + GLONASS (the M8 tracks three major systems at a time), SBAS and
 #  QZSS as augmentation, BeiDou off. The u-blox 7 knows no Galileo and answers with NAK; the receiver
@@ -288,7 +393,8 @@ def onMqttMessage(client, userdata, msg):
         ubloxConfigPending = True    # applied by the main loop (it owns the serial port)
         tell(1, f"Received receiver settings: {data}")
 
-def onMqttConnect(client, userdata, flags, rc):
+def onMqttConnect(client, userdata, flags, rc, properties=None):
+    # paho 1.x (callback API 1) and 2.x (callback API 2, rc is a ReasonCode, additional properties)
     # (re)subscribe and register the command topic at homectld, it answers with the receiver settings
     tell(1, f"MQTT connected (rc={rc}), subscribing {args.c.strip()}")
     client.subscribe(args.c.strip())
@@ -324,7 +430,7 @@ def publishMqtt(sensor):
             tell(0, "  {}: {} {}".format(sensor['title'], wert, sensor.get('unit', '')))
 
 def main():
-    global args, mqtt_client, initial, SERIAL_PORT, BAUDRATE
+    global args, mqtt_client, initial, SERIAL_PORT, BAUDRATE, ubloxValset
     initial_start_time = time.time()
     prog_name = "gpsmqtt"
     parser = argparse.ArgumentParser(prog_name)
@@ -348,7 +454,10 @@ def main():
     if not args.c:
         args.c = args.T.strip() + "/in"
 
-    mqtt_client = mqtt.Client()
+    if hasattr(mqtt, 'CallbackAPIVersion'):     # paho 2.x, API version 1 is deprecated
+        mqtt_client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    else:                                       # paho 1.x
+        mqtt_client = mqtt.Client()
     mqtt_client.on_connect = onMqttConnect
     mqtt_client.on_message = onMqttMessage
     if not args.s and args.m.strip() != '':
@@ -356,6 +465,7 @@ def main():
         mqtt_client.loop_start()
 
     raw_data = {}
+    nmeaValid = False        # a RMC / GGA sentence was parsed (status mode: wrong baud rate or wiring otherwise)
     last_publish_time = 0
     ser = None
 
@@ -369,6 +479,7 @@ def main():
                 try:
                     tell(2, f"Attempting hardware connection to {SERIAL_PORT}...")
                     ser = serial.Serial(SERIAL_PORT, BAUDRATE, timeout=1)
+                    ubloxValset = None    # possibly another receiver, detect it again
                     tell(2, f"Opened serial interface link {SERIAL_PORT} successfully.")
                     ubloxApplyConfig(ser)
                 except (serial.SerialException, OSError) as e:
@@ -395,6 +506,13 @@ def main():
                 ser = None
                 continue
 
+            # status mode: give up if no valid sentence arrives (wrong baud rate gives garbage, wrong wiring nothing)
+
+            if args.s and not nmeaValid and time.time() - initial_start_time > NMEA_TIMEOUT:
+                tell(0, f"No valid NMEA from {SERIAL_PORT} within {NMEA_TIMEOUT} seconds - check the baud rate (-b, now {BAUDRATE}) and the wiring")
+                ser.close()
+                sys.exit(1)
+
             if not line: continue
 
             tell(3, f"Raw NMEA: {line}")
@@ -404,6 +522,7 @@ def main():
             if len(line) > 6 and line[0] == '$' and line[3:6] in ('RMC', 'GGA'):
                 try:
                     msg = pynmea2.parse(line)
+                    nmeaValid = True
 
                     if hasattr(msg, 'latitude') and msg.latitude != 0.0:
                         raw_data['latitude'] = round(msg.latitude, 6)

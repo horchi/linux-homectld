@@ -1,1 +1,4 @@
+# u-blox USB receiver (u-blox 7 / 8 puck)
 SUBSYSTEM=="tty", ATTRS{idVendor}=="1546", ATTRS{idProduct}=="01a7", SYMLINK+="ttyGps", MODE="0660", GROUP="dialout"
+# Radiolink SE100 (u-blox M10) on FTDI FT232R USB-serial adapter (38400 baud), matched by its serial number
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6001", ATTRS{serial}=="A50285BI", SYMLINK+="ttyGps", MODE="0660", GROUP="dialout"

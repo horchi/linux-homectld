@@ -1,7 +1,7 @@
 [← Back to the overview](../README.md)
 
 <a id="gps-tours"></a>
-# GPS Tours (recording of trips)
+# GPS Tours (recording of tours and trips)
 
 With a GPS receiver (see `gps.u-blox`, sensor type `GPS`) the page *Map* of the WEBIF shows the live position.
 In addition trips can be recorded as tours and displayed later. Any receiver delivering NMEA 0183 on a
@@ -13,15 +13,15 @@ pause takes over its begin, end and duration.
 
 ## Recording
 
-- *Map -> ● Tour aufzeichnen*: enter a name and optionally the odometer reading [km] and start the
+- *Map -> ● Tour starten*: enter a name and optionally the odometer reading [km] and start the
   recording (needs control rights), *■ Tour beenden* stops it and asks for the odometer at the end.
   Only one tour can be active at a time.
 - while a tour is active the tool bar offers buttons for events: fuel stop (liters, total price,
-  odometer), toll, pause, night stop, ferry (each with optional costs) and a note. Every event is stored
+  odometer), toll, pause, night stop, camping (camp site fee), ferry (each with optional costs) and a note. Every event is stored
   with its time and the current GPS position (table `gpstourevents`). The odometer readings at start
   and end are columns of `gpstours`, they can be corrected later together with the name (pencil
   button in the tour list)
-- costs and fuel consumption are calculated from the events: total costs (fuel + toll + other),
+- costs and fuel consumption are calculated from the events: total costs (fuel + toll + ferry + night stop + camping + other),
   consumption per fuel stop = liters / km since the previous full tank and the average over all
   fuel stops with a known distance. The chain starts at the last full fuel stop before the tour
   (of any tour or entered outside of a tour, see below), so the first fill of a tour is not
@@ -122,5 +122,35 @@ view is not offered.
   A fuel stop without odometer or the first one gets no value
 - the fuel stops are the events of type `fuel` in `gpstourevents`, standalone ones have `TOURID = 0`;
   editing / deleting works from this list as well as from the tour
+
+<a id="gps-trips"></a>
+## Trips (journeys over days / weeks)
+
+- *Map -> Reisen* (suitcase icon): a trip brackets several tours and the fuel stops / costs between them
+  by its time range. To the trip belong the tours **starting** between its begin and end and the events
+  entered outside of a tour within that range. Without an active trip tours and standalone fuel stops are
+  recorded as before
+- *● Reise starten* (control rights) asks for name, begin (default now, may lie in the past - the tours
+  since then belong to the trip) and the odometer; a tour running at the start always belongs to the trip
+  (the begin moves to its start). *■ Reise beenden* asks for the end (default now) and the odometer, a
+  running tour is not stopped. Only one trip is active at a time, trips do not overlap. The pencil
+  button changes name, begin, end, odometer readings and a comment, the trash button deletes the trip -
+  its tours and fuel stops stay, the other standalone costs of the trip are deleted with it. A trip can
+  also be created afterwards (start with a begin in the past, then stop it with the end in the past)
+- while a trip is active and no tour is recorded the tool bar offers *Tankstopp*, *Maut*, *Nachtstopp*, *Camping* and
+  *Hinweis* as events outside of a tour (current position, editable time); for a finished trip the
+  buttons in the head of *Tankstopps und Ausgaben* enter them afterwards. Outside of a trip only fuel stops
+  can be entered without a tour
+- the details show begin, end, duration (days), number of tours, GPS distance (ferries separately),
+  driving time, night stops, the odometer readings (of the trip, else of its first / last tour), liters
+  with the average price and the fuel consumption from full tank to full tank by the odometer readings
+  (the chain starts at the last full tank before the trip, without one at the odometer of the trip
+  start); *Kosten* lists the costs by kind (fuel, toll, ferry, night stops, camping, other) with their share,
+  per day and per 100 km; *Touren* the tours of the trip (click: the tour, map button: on the map) and
+  *Tankstopps und Ausgaben* all fuel stops and events with a price of the tours and outside of them
+- the tour details link to their trip (*Reise*). Night stop and camping costs are shown separately (*Übernachtung*, *Camping*)
+  in the tours as well
+- table `gpstrips`: name, start, stop (`NULL` while active), odometer at start / end, comment. The
+  assignment of tours and events is by time only, nothing is stored with them
 
 [← Back to the overview](../README.md)

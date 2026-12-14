@@ -147,7 +147,10 @@ def main():
 
     args = parser.parse_args()
 
-    mqttClient = mqtt.Client()
+    if hasattr(mqtt, 'CallbackAPIVersion'):     # paho 2.x, API version 1 is deprecated
+        mqttClient = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    else:                                       # paho 1.x
+        mqttClient = mqtt.Client()
     if not args.s and args.m.strip() != '':
         mqttConnect()
         mqttClient.loop_start()

@@ -4572,6 +4572,23 @@ dialog::backdrop, #backdrop
     opacity: 1.0;
 }
 
+/* start / stop of a tour or trip, like the record key of a tape deck */
+
+.gpsRecSymbol {
+    font-size: 1.4em;
+    line-height: 1;
+    vertical-align: middle;
+    margin-right: 4px;
+}
+
+.gpsRecDot {
+    color: var(--red);
+}
+
+.gpsFuelSymbol {
+    color: #44b4ff;
+}
+
 .gpsRecording {
     color: var(--red) !important;      /* !important: also inside .labelB1 */
 }
@@ -4583,6 +4600,28 @@ dialog::backdrop, #backdrop
 .gpsLink {
     cursor: pointer;
     text-decoration: underline dotted;
+}
+
+/* an active trip: the 'Reisen' button of the tool bar and the marks in the trip list / details */
+
+.buttonDashboard.gpsTripActive {
+    color: var(--green);
+    opacity: 1.0;
+}
+
+.gpsTripActiveText {
+    color: var(--green) !important;
+}
+
+/* the costs by kind of a trip, the sum line */
+
+.gpsTripCostTable .gpsTripCostSum td {
+    font-weight: bold;
+    border-top: 1px solid var(--neutral4);
+}
+
+.gpsTripCostTable .gpsTripCostSum td.gpsTourSub {
+    font-weight: normal;
 }
 
 /* tour list in the control panel */

@@ -2,8 +2,7 @@
 [Unit]
 
 Description=homectld GPS MQTT Daemon
-After=<AFTER> udev.service mosquitto.service
-Requires=udev.service
+After=<AFTER> systemd-udevd.service mosquitto.service
 
 [Service]
 

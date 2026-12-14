@@ -1062,6 +1062,12 @@ function dispatchMessage(message)
    else if (event == "gpstourevents") {
       processGpsTourEvents(jMessage.object);
    }
+   else if (event == "gpstrips") {
+      processGpsTrips(jMessage.object);
+   }
+   else if (event == "gpstrip") {
+      processGpsTrip(jMessage.object);
+   }
    else if (event == "gpsfuellist") {
       processGpsFuelList(jMessage.object);
    }

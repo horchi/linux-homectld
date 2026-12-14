@@ -33,7 +33,7 @@ Communication via localized serial port abstraction using custom UDev rules.
 
 ## Dependencies
 
-apt -y install python3-serial python3-nmea2 python3-paho-mqtt
+apt -y install python3-serial python3-nmea2 python3-paho-mqtt python3-geopy
 
 ## Installation
 
@@ -74,6 +74,10 @@ gpsmqtt.py -s
 
 Expected output includes the individual elements (`status: Fix`, `latitude`, `longitude`, etc.)
 evaluated directly from the raw NMEA sentences.
+
+`-s` does not read `/etc/default/gps2mqtt`: give device and baud rate of a receiver that does not
+use the defaults (`/dev/ttyGps`, 9600), e.g. `gpsmqtt.py -s -b 38400` for the u-blox M10. Without a
+valid RMC / GGA sentence within 10 seconds it exits with `No valid NMEA ... check the baud rate`.
 
 ## Usage
 
@@ -137,3 +141,15 @@ navigation after the change. The u-blox 7 has no Galileo and answers with NAK (l
 acknowledged`), nothing else changes.
 The u-blox 7 has no flash, the settings live in its battery buffered RAM only - that is why they are
 re-applied on every port open. Check the result in the log (`-v 1`): `u-blox: CFG-NAV5 set, ...`.
+
+u-blox M10 (e.g. Radiolink SE100 / TS100, protocol 34): the script detects the configuration
+interface by a UBX CFG-VALGET poll (u-blox 7 / 8 don't know it) and then uses UBX CFG-VALSET (RAM
+layer) instead: `CFG-NAVSPG-DYNMODEL` and `CFG-MOT-GNSSSPEED_THRS` (static hold, cm/s). The M10
+tracks GPS, Galileo, BeiDou, QZSS and SBAS from the factory; *galileo* only switches Galileo on
+(`CFG-SIGNAL-GAL_ENA`) if it is off. The M10 still acknowledges CFG-NAV5 / CFG-GNSS, but CFG-GNSS
+would apply the M8 selection (BeiDou off), therefore it is not sent to the M10. Log:
+`u-blox M10: CFG-VALSET set, ...` and `u-blox M10: enabled systems: ...`.
+
+Radiolink SE100 wiring (4 pin plug, labels from the flight controller's view): red 5 V, black GND,
+white (TX) to TXD and yellow (RX) to RXD of the USB-serial adapter, 38400 baud. The 2 pin plug
+(blue SCL, yellow SDA) is the I2C compass, not needed for the position.

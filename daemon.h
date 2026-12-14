@@ -624,6 +624,7 @@ class HomeCtl : public cWebInterface, public Service
       int checkLuaScript(json_t* obj, long client);
       int gpsLive(json_t* obj, long client);
       int performGpsTour(json_t* obj, long client);
+      int performGpsTrip(json_t* obj, long client);
       int performActivities(json_t* obj, long client);
       int storeCvSettings(json_t* oObject, long client);
       int storeAiSettings(json_t* oObject, long client);
@@ -824,6 +825,19 @@ class HomeCtl : public cWebInterface, public Service
       int gpsTourEventDelete(long id);
       int gpsTourEvents2Json(json_t* obj, long tourId, long odometerStart, long odometerEnd);   // 'events' and 'totals'
       int gpsFuel2Json(json_t* obj);                          // all fuel stops (tours and standalone) with the consumption chain
+
+      // GPS trips (gpstrip.c) - a journey brackets the tours and standalone events by its time range
+
+      int gpsTripInit();                                     // the open trip after restart
+      int gpsTripStart(const char* name, time_t start = 0, long odometer = 0, std::string* error = nullptr);
+      int gpsTripStop(time_t stopAt = 0, long odometer = 0, std::string* error = nullptr);
+      int gpsTripUpdate(json_t* obj, std::string& error);   // name, start, stop, odometer readings, comment
+      int gpsTripDelete(long id);
+      long gpsTripAt(time_t t, time_t* start = nullptr, time_t* stop = nullptr);   // the trip covering 't' (0 -> none)
+      bool gpsTripOverlaps(long id, time_t start, time_t stop);
+      int gpsTrips2Json(json_t* obj);
+      int gpsTrip2Json(json_t* obj, long id);                // details: tours, costs / fuel stops, totals
+      int gpsTripPushState(long client = 0);
 
       // sun times (sun.c)
 
@@ -1156,6 +1170,7 @@ class HomeCtl : public cWebInterface, public Service
       cDbTable* tableHtmlWidgets {};
       cDbTable* tableGpsTours {};
       cDbTable* tableGpsTourEvents {};
+      cDbTable* tableGpsTrips {};
       cDbTable* tableActivities {};
       cDbTable* tableActivityTracks {};
       cDbTable* tableSchemaConf {};
@@ -1194,6 +1209,8 @@ class HomeCtl : public cWebInterface, public Service
       cDbStatement* selectGpsTours {};
       cDbStatement* selectGpsTourEvents {};
       cDbStatement* selectGpsFuelEvents {};
+      cDbStatement* selectGpsStandaloneEvents {};
+      cDbStatement* selectGpsTrips {};
       cDbStatement* selectGpsTourSamples {};
       cDbStatement* selectActivities {};
       cDbStatement* selectActivityTrackIds {};
@@ -1450,6 +1467,15 @@ class HomeCtl : public cWebInterface, public Service
       };
 
       GpsTour gpsTour;
+
+      struct GpsTrip                     // the active trip (id == 0 -> no trip active)
+      {
+         long id {0};
+         std::string name;
+         time_t start {0};
+      };
+
+      GpsTrip gpsTrip;
       int gpsTourMinDistance {25};       // [m] record a point if moved at least this distance
       int gpsTourPauseAfter {5};         // [min] pause the tour after this time without movement
       int gpsTourPauseRadius {200};      // [m] movement for the pause: the position left this radius (the GPS drifts at standstill)

@@ -27,6 +27,11 @@
  *  Ferry: the button 'Fähre' starts it (event 'ferry'), the same button ends it. The part of the
  *  route on the ferry is drawn in its own color, without recorded points (no GPS in the hold or
  *  homectld down) begin and end are connected by a dashed line.
+ *
+ *  Trips ('trips' view): a journey brackets the tours and the events outside of a tour by its time
+ *  range (tours starting within it, standalone fuel stops and costs). While a trip is active and no
+ *  tour is recorded the tool bar offers fuel stop, toll, night stop and note as standalone events.
+ *  The details show the tours, all fuel stops and costs and the totals (costs by kind, consumption).
  */
 
 var gpsView = localStorage.getItem(storagePrefix + 'gpsView') || 'live';   // 'live' | 'tours' | 'tour' - the tab survives a reload
@@ -41,6 +46,10 @@ var gpsSelectedTour = parseInt(localStorage.getItem(storagePrefix + 'gpsSelected
 var gpsFocusEvent = null;    // event id to center on the map once the tour points arrived (click in the event list)
 var gpsTourEvents = {};      // event 'gpstourevents': events and totals by tour id
 var gpsFerryColor = '#00838f';   // the route on a ferry
+var gpsTrips = null;         // event 'gpstrips': { active, trips }
+var gpsTripDetails = {};     // event 'gpstrip': tours, costs and totals by trip id
+var gpsSelectedTrip = parseInt(localStorage.getItem(storagePrefix + 'gpsSelectedTrip')) || null;   // trip shown in the 'trips' view
+var gpsTripEventTypes = ['fuel', 'toll', 'night', 'camping', 'note'];   // events outside of a tour within a trip
 
 // event types: label, icon (mdi), which input fields the dialog offers
 
@@ -49,6 +58,7 @@ var gpsEventTypes = {
    'toll':  { label: 'Maut',       icon: 'mdi-boom-gate',     color: '#f57c00', fields: ['price', 'note'] },
    'pause': { label: 'Pause',      icon: 'mdi-coffee',        color: '#1976d2', fields: ['price', 'note'] },
    'night': { label: 'Nachtstopp', icon: 'mdi-weather-night', color: '#512da8', fields: ['price', 'note'] },
+   'camping': { label: 'Camping',  icon: 'mdi-tent',          color: '#2e7d32', fields: ['price', 'note'] },   // camp site / pitch fee
    'note':  { label: 'Hinweis',    icon: 'mdi-note-text',     color: '#455a64', fields: ['note'] },
    'ferry': { label: 'Fähre',      icon: 'mdi-ferry',         color: '#00838f', fields: ['price', 'note'] },   // begin by the button, end by the same button (action 'ferryend')
    'halt':  { label: 'Stillstand', icon: 'mdi-pause-circle-outline', color: '#78909c', fields: ['note'] }   // by the daemon (automatic pause), only the note is editable
@@ -545,6 +555,8 @@ function initGpsPage()
       gpsShowTour(gpsShownTour.id);
    else if (gpsView == 'fuel')
       gpsShowFuel();
+   else if (gpsView == 'trips')
+      gpsShowTrips();
    else if (gpsView == 'sat')
       gpsShowSat();
    else
@@ -583,6 +595,11 @@ function gpsBuildToolbar()
               .attr('title', 'Touren')
               .click(function() { gpsShowTours(); }))
       .append($('<button></button>')
+              .attr('id', 'gpsBtnTrips')
+              .addClass('rounded-border buttonDashboard gpsViewButton mdi mdi-bag-suitcase')
+              .attr('title', 'Reisen')
+              .click(function() { gpsShowTrips(); }))
+      .append($('<button></button>')
               .attr('id', 'gpsBtnFuel')
               .addClass('rounded-border buttonDashboard gpsViewButton mdi mdi-gas-station')
               .attr('title', 'Tankstopps und Verbrauch')
@@ -608,10 +625,25 @@ function gpsUpdateEventButtons()
    let active = gpsTours ? gpsTours.active : null;
    let bar = $('#gpsEventButtons').empty();
 
-   if (!active || !gpsHasControlRights())
+   if (!gpsHasControlRights())
       return;
 
-   for (let key of ['fuel', 'toll', 'pause', 'night', 'note']) {
+   // no tour but a trip: fuel stop and costs outside of a tour (with the current position)
+
+   if (!active && gpsTrips && gpsTrips.active) {
+      for (let key of gpsTripEventTypes) {
+         let type = gpsEventTypes[key];
+         bar.append($('<button></button>')
+                    .addClass('rounded-border buttonDashboard gpsEventBtn mdi ' + type.icon)
+                    .attr('title', type.label + " eintragen (Reise '" + gpsTrips.active.name + "', ohne Tour)")
+                    .click(function() { gpsEventDialog(key, null, true); }));
+      }
+   }
+
+   if (!active)
+      return;
+
+   for (let key of ['fuel', 'toll', 'pause', 'night', 'camping', 'note']) {
       let type = gpsEventTypes[key];
       bar.append($('<button></button>')
                  .addClass('rounded-border buttonDashboard gpsEventBtn mdi ' + type.icon)
@@ -655,8 +687,15 @@ function gpsUpdateToolbar()
       $('#gpsBtnFuel').addClass('buttonDashboardActive');
    else if (gpsView == 'sat')
       $('#gpsBtnSat').addClass('buttonDashboardActive');
+   else if (gpsView == 'trips')
+      $('#gpsBtnTrips').addClass('buttonDashboardActive');
    else
       $('#gpsBtnTours').addClass('buttonDashboardActive');
+
+   // an active trip colors the 'Reisen' button
+
+   $('#gpsBtnTrips').toggleClass('gpsTripActive', !!(gpsTrips && gpsTrips.active))
+      .attr('title', gpsTrips && gpsTrips.active ? "Reisen - aktiv: '" + gpsTrips.active.name + "'" : 'Reisen');
 
    // the recording state colors the 'Touren' button (like the 'Map' tab)
 
@@ -687,6 +726,14 @@ function gpsUpdateTabState()
 
 // tool panel on the left of the tour list (like the setup pages)
 
+
+// start / stop button like on a tape deck: red record dot to start, stop square while running
+
+function gpsRecButtonHtml(running, text)
+{
+   return '<span class="mdi ' + (running ? 'mdi-stop' : 'mdi-record gpsRecDot') + ' gpsRecSymbol"></span>' + text;
+}
+
 function gpsBuildControlPanel()
 {
    let active = gpsTours ? gpsTours.active : null;
@@ -699,7 +746,7 @@ function gpsBuildControlPanel()
                  .append($('<button></button>')
                          .attr('id', 'gpsBtnRecord')
                          .addClass('rounded-border tool-button')
-                         .html(active ? '■ Tour beenden' : '● Tour aufzeichnen')
+                         .html(gpsRecButtonHtml(active, active ? 'Tour beenden' : 'Tour starten'))
                          .attr('title', active ? "Aufzeichnung von '" + active.name + "' beenden" : 'Aufzeichnung einer neuen Tour starten')
                          .click(function() { gpsToggleRecording(); })))
          .append($('<div></div>')
@@ -1071,6 +1118,8 @@ function processGpsTours(tours)
    }
    else if (gpsView == 'fuel')
       socket.send({ "event" : "gpstour", "object" : { "action" : "fuellist" } });   // a fuel stop may have changed
+   else if (gpsView == 'trips' && gpsSelectedTrip)
+      socket.send({ "event" : "gpstour", "object" : { "action" : "trip", "id" : gpsSelectedTrip } });   // tours / events may have changed
    else if (gpsView == 'tour' && gpsShownTour) {
       let entry = gpsTours.tours.find(t => t.id == gpsShownTour.id);
       let isActive = gpsTours.active && gpsTours.active.id == gpsShownTour.id;
@@ -1122,7 +1171,7 @@ function gpsShowTours()
    if (!gpsTours.tours.length) {
       let html = '<div class="rounded-border setupContainer gpsTourHint">Noch keine Tour aufgezeichnet.';
       if (gpsHasControlRights())
-         html += " Mit '● Tour aufzeichnen' wird eine neue Tour gestartet.";
+         html += " Mit '● Tour starten' wird eine neue Tour gestartet.";
       root.innerHTML = html + '</div>';
       return;
    }
@@ -1238,8 +1287,8 @@ function gpsBuildFuelPanel()
       $("#controlContainer")
          .append($('<div></div>')
                  .append($('<button></button>')
-                         .addClass('rounded-border tool-button mdi mdi-gas-station')
-                         .html(' Tankstopp eintragen')
+                         .addClass('rounded-border tool-button')
+                         .html('<span class="mdi mdi-gas-station gpsRecSymbol gpsFuelSymbol"></span>Tankstopp eintragen')
                          .attr('title', 'Tankstopp außerhalb einer Tour eintragen (mit Datum und km-Stand)')
                          .click(function() { gpsEventDialog('fuel', null, true); })))
          .append($('<div></div>').addClass('button-group-spacing'));
@@ -1332,6 +1381,476 @@ function gpsFuelListHtml(data)
    return html;
 }
 
+//***************************************************************************
+// Trips - view 'trips', events 'gpstrips' (list) and 'gpstrip' (details)
+//   a journey: the tours starting within its time range and the fuel stops /
+//   costs entered outside of a tour within it, with the totals of the trip
+//***************************************************************************
+
+function processGpsTrips(obj)
+{
+   gpsTrips = obj;
+
+   if (currentPage != 'gpslive')
+      return;
+
+   gpsUpdateToolbar();
+
+   if (gpsView == 'trips') {
+      if (gpsSelectedTrip && gpsTrips.trips.find(t => t.id == gpsSelectedTrip))
+         socket.send({ "event" : "gpstour", "object" : { "action" : "trip", "id" : gpsSelectedTrip } });
+      gpsShowTrips();
+   }
+   else if (gpsView == 'tours')
+      gpsShowTours();             // the link to the trip in the tour details
+}
+
+function processGpsTrip(obj)
+{
+   gpsTripDetails[obj.id] = obj;
+
+   if (currentPage == 'gpslive' && gpsView == 'trips' && gpsSelectedTrip == obj.id)
+      document.getElementById("container").innerHTML = gpsTripDetailsHtml(obj);
+}
+
+function gpsShowTrips()
+{
+   gpsView = 'trips';
+   localStorage.setItem(storagePrefix + 'gpsView', 'trips');
+   gpsUpdateToolbar();
+
+   $('#mapcontainer').addClass('hidden');
+   showControlContainer();
+   $('#container').removeClass('hidden');
+   gpsResizeContainer('container');
+
+   // default selection: the active trip, else the newest
+
+   if (gpsTrips && gpsTrips.trips.length && !gpsTrips.trips.find(t => t.id == gpsSelectedTrip))
+      gpsSelectTrip(gpsTrips.active ? gpsTrips.active.id : gpsTrips.trips[0].id, false);
+
+   gpsBuildTripPanel();
+
+   let root = document.getElementById("container");
+
+   if (!gpsTrips) {
+      root.innerHTML = '<div class="rounded-border seperatorFold">Reisen werden geladen ...</div>';
+      socket.send({ "event" : "gpstour", "object" : { "action" : "triplist" } });
+      return;
+   }
+
+   if (!gpsTrips.trips.length) {
+      let html = '<div class="rounded-border setupContainer gpsTourHint">Noch keine Reise. Eine Reise fasst die Touren und die Tankstopps / Kosten'
+          + ' zwischen den Touren über ihren Zeitraum zusammen und liefert am Ende die Kosten- und Verbrauchsaufstellung.';
+      if (gpsHasControlRights())
+         html += " Mit '● Reise starten' beginnt eine neue Reise, der Beginn kann auch in der Vergangenheit liegen.";
+      root.innerHTML = html + '</div>';
+      return;
+   }
+
+   root.innerHTML = gpsTripDetailsHtml(gpsTripDetails[gpsSelectedTrip], gpsTrips.trips.find(t => t.id == gpsSelectedTrip));
+}
+
+// select a trip (control panel, link in the tour details) and fetch its details
+
+function gpsSelectTrip(id, render = true)
+{
+   gpsSelectedTrip = id;
+   localStorage.setItem(storagePrefix + 'gpsSelectedTrip', id);
+   socket.send({ "event" : "gpstour", "object" : { "action" : "trip", "id" : id } });
+
+   if (render)
+      gpsShowTrips();
+}
+
+function gpsBuildTripPanel()
+{
+   let active = gpsTrips ? gpsTrips.active : null;
+
+   $("#controlContainer").empty();
+
+   if (gpsHasControlRights()) {
+      $("#controlContainer")
+         .append($('<div></div>')
+                 .append($('<button></button>')
+                         .addClass('rounded-border tool-button')
+                         .html(gpsRecButtonHtml(active, active ? 'Reise beenden' : 'Reise starten'))
+                         .attr('title', active ? "Reise '" + active.name + "' beenden" : 'Eine neue Reise beginnen (auch nachträglich)')
+                         .click(function() { active ? gpsTripStopDialog() : gpsTripDialog(null); })))
+         .append($('<div></div>').addClass('button-group-spacing'));
+   }
+
+   if (gpsTrips && gpsTrips.trips.length) {
+      let list = $('<div></div>').addClass('gpsTourList');
+
+      for (let trip of gpsTrips.trips) {
+         let isActive = trip.stop == null;
+
+         list.append($('<button></button>')
+                     .addClass('rounded-border tool-button gpsTourBtn' + (trip.id == gpsSelectedTrip ? ' active' : ''))
+                     .attr('title', trip.name)
+                     .html((isActive ? '<span class="gpsTripActiveText">● </span>' : '') + gpsEscape(trip.name)
+                           + '<br/><span class="gpsTourBtnSub">' + gpsTripRange(trip) + '</span>')
+                     .click(function() { gpsSelectTrip(trip.id); }));
+      }
+
+      $("#controlContainer")
+         .append($('<div></div>').addClass('labelB1').html('Reisen'))
+         .append(list)
+         .append($('<div></div>').addClass('button-group-spacing'));
+   }
+
+   $("#controlContainer")
+      .append($('<button></button>')
+              .addClass('rounded-border tool-button')
+              .html('Hilfe')
+              .attr('title', 'Beschreibung im README')
+              .click(function() { showHelp('doc/gps.md#gps-trips'); }));
+}
+
+function gpsTripRange(trip)
+{
+   return trip.stop == null ? 'seit ' + gpsFmtDate(trip.start) : gpsFmtDate(trip.start) + ' - ' + gpsFmtDate(trip.stop);
+}
+
+// the trip a tour belongs to (the tour starts within the range of the trip)
+
+function gpsTripOfTour(tour)
+{
+   if (!gpsTrips || !tour)
+      return null;
+
+   return gpsTrips.trips.find(t => tour.start >= t.start && (t.stop == null || tour.start <= t.stop)) || null;
+}
+
+// details of a trip (right side of the 'trips' view); 'entry' of the list while the details are loading
+
+function gpsTripDetailsHtml(trip, entry = null)
+{
+   trip = trip || entry;
+
+   if (!trip)
+      return '';
+
+   let isActive = trip.stop == null;
+   let control = gpsHasControlRights();
+   let t = trip.totals;
+   let html = '<div class="gpsTourDetails">';
+
+   html += ' <div class="rounded-border seperatorFold gpsTourHead"><span>' + gpsEscape(trip.name)
+         + (isActive ? ' <span class="gpsTripActiveText">● aktiv</span>' : '') + '</span>';
+   html += '  <span class="gpsTourActions">';
+
+   if (control) {
+      html += '   <button class="rounded-border tool-button mdi mdi-lead-pencil" type="button" title="Name, Zeitraum, km-Stände und Kommentar ändern" onclick="gpsTripDialog(' + trip.id + ')"></button>';
+      if (!isActive)
+         html += '   <button class="rounded-border tool-button mdi mdi-delete actDelete" type="button" title="Reise löschen (Touren und Tankstopps bleiben)" onclick="gpsTripDelete(' + trip.id + ')"></button>';
+   }
+
+   html += '  </span></div>';
+
+   if (!t)
+      return html + ' <div class="rounded-border gpsTourBody"><div class="gpsTourSub">Reise wird geladen ...</div></div></div>';
+
+   let stop = trip.stop != null ? trip.stop : Math.floor(Date.now() / 1000);
+   let days = Math.max(1, Math.ceil(t.duration / 86400));
+   let km = t.odometerKm != null ? t.odometerKm : t.distance / 1000;   // km by the odometer, else GPS
+
+   let rows = [['Beginn', gpsFmtTime(trip.start)],
+               ['Ende', trip.stop != null ? gpsFmtTime(trip.stop) : '<span class="gpsTripActiveText">läuft</span>'],
+               ['Dauer', gpsFmtDuration(stop - trip.start) + ' <span class="gpsTourSub">' + days + (days == 1 ? ' Tag' : ' Tage') + '</span>'],
+               ['Touren', t.tours],
+               ['Strecke (GPS)', gpsFmtDistance(t.distance) + (t.ferryDistance >= 1 ? ' <span class="gpsTourSub">+ ' + gpsFmtDistance(t.ferryDistance) + ' Fähre</span>' : '')],
+               ['Fahrzeit', gpsFmtDuration(t.driveTime)]];
+
+   if (t.nights)
+      rows.push(['Nachtstopps', t.nights]);
+   if (t.odometerStart)
+      rows.push(['km-Stand Start', t.odometerStart.toLocaleString('de-DE') + ' km']);
+   if (t.odometerEnd)
+      rows.push(['km-Stand Ende', t.odometerEnd.toLocaleString('de-DE') + ' km']);
+   if (t.odometerKm != null)
+      rows.push(['Strecke (Tacho)', t.odometerKm.toLocaleString('de-DE') + ' km']);
+   if (t.fuelStops)
+      rows.push(['Getankt', t.fuelStops + 'x · ' + gpsFmtLiters(t.liters) + (t.pricePerLiter != null ? ' <span class="gpsTourSub">Ø ' + gpsFmtMoney(t.pricePerLiter, 3) + '/l</span>' : '')]);
+   if (t.previousFullAt)
+      rows.push(['Volltanken vor Reise', gpsFmtDate(t.previousFullAt) + ' <span class="gpsTourSub">bei ' + t.previousFullOdometer.toLocaleString('de-DE') + ' km</span>']);
+   if (t.consumption != null)
+      rows.push(['Ø Verbrauch (Tacho)', gpsFmtConsumption(t.consumption) + ' <span class="gpsTourSub">auf ' + t.consumptionKm.toLocaleString('de-DE') + ' km'
+                 + (t.sinceStart ? ', ab Reise-Start' : '') + '</span>']);
+   if (t.totalCosts)
+      rows.push(['Kosten gesamt', '<b>' + gpsFmtMoney(t.totalCosts) + '</b>']);
+
+   html += ' <div class="rounded-border gpsTourBody gpsTourBodyFlex">' + gpsDetailsTableHtml(rows);
+
+   if (trip.comment)
+      html += ' <div class="gpsTourCommentText">' + gpsEscape(trip.comment).replace(/\n/g, '<br/>') + '</div>';
+
+   html += ' </div>';
+
+   // the costs by kind with their share, per day and per 100 km
+
+   if (t.totalCosts) {
+      let kinds = [['Kraftstoff', t.fuelCosts, t.fuelStops ? t.fuelStops + 'x · ' + gpsFmtLiters(t.liters) : ''],
+                   ['Maut', t.tollCosts, ''],
+                   ['Fähre', t.ferryCosts, t.ferries ? t.ferries + 'x' : ''],
+                   ['Übernachtung', t.nightCosts, t.nights ? t.nights + (t.nights == 1 ? ' Nachtstopp' : ' Nachtstopps') : ''],
+                   ['Camping', t.campingCosts, ''],
+                   ['Sonstiges', t.otherCosts, '']];
+
+      html += ' <div class="rounded-border seperatorFold gpsTourHead">Kosten</div>';
+      html += ' <div class="rounded-border gpsTourBody"><table class="gpsEventTable gpsTripCostTable">';
+      html += '<thead><tr><td>Art</td><td class="gpsNum">Betrag</td><td class="gpsNum">Anteil</td><td></td></tr></thead><tbody>';
+
+      for (let [label, value, sub] of kinds) {
+         if (!value)
+            continue;
+
+         html += '<tr><td>' + label + '</td><td class="gpsNum">' + gpsFmtMoney(value) + '</td><td class="gpsNum">'
+               + Math.round(value / t.totalCosts * 100) + ' %</td><td class="gpsTourSub">' + sub + '</td></tr>';
+      }
+
+      html += '<tr class="gpsTripCostSum"><td>Gesamt</td><td class="gpsNum">' + gpsFmtMoney(t.totalCosts) + '</td><td></td><td class="gpsTourSub">'
+            + gpsFmtMoney(t.totalCosts / days) + ' pro Tag' + (km >= 1 ? ' · ' + gpsFmtMoney(t.totalCosts / km * 100) + ' pro 100 km'
+            + (t.odometerKm != null ? '' : ' (GPS)') : '') + '</td></tr>';
+      html += '</tbody></table></div>';
+   }
+
+   // the tours of the trip
+
+   html += ' <div class="rounded-border seperatorFold gpsTourHead">Touren' + (t.tours ? ' (' + t.tours + ')' : '') + '</div>';
+   html += ' <div class="rounded-border gpsTourBody">';
+
+   if (!trip.tours.length)
+      html += '<div class="gpsTourSub">Keine Tour in diesem Zeitraum. Zur Reise gehören die Touren, die zwischen Beginn und Ende der Reise starten.</div>';
+   else {
+      html += '<table class="gpsEventTable">';
+      html += '<thead><tr><td>Start</td><td>Tour</td><td class="gpsNum">Strecke</td><td class="gpsNum">Fahrzeit</td><td class="gpsNum">km (Tacho)</td><td class="gpsNum">Kosten</td><td></td></tr></thead><tbody>';
+
+      for (let tour of trip.tours) {
+         let tt = tour.totals || {};
+
+         html += '<tr class="gpsEventLine gpsEventClickable" title="Tour anzeigen" onclick="gpsSelectTour(' + tour.id + ')">';
+         html += '<td>' + gpsFmtTime(tour.start) + '</td>';
+         html += '<td>' + (tour.stop == null ? '<span class="gpsRecording">● </span>' : '') + gpsEscape(tour.name) + '</td>';
+         html += '<td class="gpsNum">' + gpsFmtDistance(Math.max(0, tour.distance - (tour.ferryDistance || 0)))
+               + (tour.ferryDistance >= 1 ? '<br/><span class="gpsTourSub">+ ' + gpsFmtDistance(tour.ferryDistance) + ' Fähre</span>' : '') + '</td>';
+         html += '<td class="gpsNum">' + gpsFmtDuration(tour.driveTime) + '</td>';
+         html += '<td class="gpsNum">' + (tt.odometerKm != null ? tt.odometerKm.toLocaleString('de-DE') + ' km' : '') + '</td>';
+         html += '<td class="gpsNum">' + (tt.totalCosts ? gpsFmtMoney(tt.totalCosts) : '') + '</td>';
+         html += '<td class="gpsTourActions"><button class="rounded-border tool-button mdi mdi-map-marker-path" type="button" title="auf der Karte anzeigen"'
+               + ' onclick="event.stopPropagation(); gpsShowTour(' + tour.id + ')"></button></td>';
+         html += '</tr>';
+      }
+
+      html += '</tbody></table>';
+   }
+
+   html += ' </div>';
+
+   // all fuel stops and costs (tours and outside of a tour)
+
+   html += ' <div class="rounded-border seperatorFold gpsTourHead"><span>Tankstopps und Ausgaben' + (trip.costs.length ? ' (' + trip.costs.length + ')' : '') + '</span>';
+
+   if (control) {
+      let at = isActive ? 0 : trip.stop;   // a finished trip: entered at its end, the time can be changed in the dialog
+      html += '  <span class="gpsTourActions">';
+      for (let key of gpsTripEventTypes)
+         html += '<button class="rounded-border tool-button mdi ' + gpsEventTypes[key].icon + '" type="button" title="' + gpsEventTypes[key].label
+               + ' ohne Tour eintragen" onclick="gpsEventDialog(\'' + key + '\', null, true' + (at ? ', ' + at : '') + ')"></button>';
+      html += '  </span>';
+   }
+
+   html += ' </div>';
+   html += ' <div class="rounded-border gpsTourBody">' + gpsTripCostsHtml(trip) + '</div>';
+   html += '</div>';
+
+   return html;
+}
+
+function gpsTripCostsHtml(trip)
+{
+   if (!trip.costs.length)
+      return '<div class="gpsTourSub">Keine Tankstopps oder Ausgaben. Sie kommen aus den Touren (Ereignisse mit Preis) oder werden ohne Tour eingetragen:'
+         + ' während der Reise über die Buttons in der Leiste, nachträglich über die Buttons oben rechts.</div>';
+
+   let control = gpsHasControlRights();
+   let html = '<table class="gpsEventTable">';
+
+   html += '<thead><tr><td>Zeit</td><td>Ereignis</td><td>Tour</td><td class="gpsNum">Menge</td><td class="gpsNum">Preis</td><td class="gpsNum">km-Stand</td><td class="gpsNum">Verbrauch</td><td>Notiz</td><td></td></tr></thead><tbody>';
+
+   for (let ev of trip.costs) {
+      let type = gpsEventTypes[ev.type] || gpsEventTypes['note'];
+      let onMap = ev.tourid && (ev.lat || ev.lon);
+      let consumption = gpsFmtEventConsumption(ev, '<br/>');
+
+      if (ev.type == 'fuel' && !consumption)
+         consumption = ev.full === false ? '<span class="gpsTourSub">Teilbetankung</span>' : !ev.odometer ? '<span class="gpsTourSub">kein km-Stand</span>' : '';
+
+      html += '<tr class="gpsEventLine' + (onMap ? ' gpsEventClickable' : '') + '"' + (onMap ? ' title="auf der Karte zeigen" onclick="gpsShowEventOnMap(' + ev.tourid + ', ' + ev.id + ')"' : '') + '>';
+      html += '<td>' + gpsFmtTime(ev.time) + '</td>';
+      html += '<td><span class="mdi ' + type.icon + '" style="color:' + type.color + '"></span> ' + type.label + '</td>';
+      html += '<td>' + (ev.tourid ? gpsEscape(ev.tour || ('Tour ' + ev.tourid)) : '<span class="gpsTourSub">-</span>') + '</td>';
+      html += '<td class="gpsNum">' + (ev.amount ? gpsFmtLiters(ev.amount) + (ev.full === false ? '<br/><span class="gpsTourSub">nicht voll</span>' : '') : '') + '</td>';
+      html += '<td class="gpsNum">' + (ev.price ? gpsFmtMoney(ev.price) + (ev.amount ? '<br/><span class="gpsTourSub">' + gpsFmtMoney(ev.price / ev.amount, 3) + '/l</span>' : '') : '') + '</td>';
+      html += '<td class="gpsNum">' + (ev.odometer ? ev.odometer.toLocaleString('de-DE') + ' km' : '') + '</td>';
+      html += '<td class="gpsNum">' + consumption + '</td>';
+      html += '<td class="gpsWrap">' + gpsEscape(ev.note) + '</td>';
+      html += '<td class="gpsTourActions">';
+
+      if (control)
+         html += '<button class="rounded-border tool-button mdi mdi-lead-pencil" type="button" title="ändern" onclick="event.stopPropagation(); gpsEventDialog(\'' + ev.type + '\', ' + ev.id + ')"></button>'
+               + '<button class="rounded-border tool-button mdi mdi-delete actDelete" type="button" title="löschen" onclick="event.stopPropagation(); gpsEventDelete(' + ev.id + ')"></button>';
+
+      html += '</td></tr>';
+   }
+
+   html += '</tbody></table>';
+
+   return html;
+}
+
+// key / value table, two pairs per row (one on phones)
+
+function gpsDetailsTableHtml(rows)
+{
+   let narrow = window.innerWidth < 900;
+   let half = narrow ? rows.length : Math.ceil(rows.length / 2);
+   let html = '<table class="gpsDetailsTable">';
+
+   for (let i = 0; i < half; i++) {
+      let l = rows[i];
+      let r = narrow ? null : rows[i + half];
+      html += '<tr><td>' + l[0] + '</td><td class="gpsNum"' + (l[2] ? ' id="' + l[2] + '"' : '') + '>' + l[1] + '</td>';
+      if (!narrow)
+         html += r ? '<td class="gpsDetailsCol2">' + r[0] + '</td><td class="gpsNum"' + (r[2] ? ' id="' + r[2] + '"' : '') + '>' + r[1] + '</td>' : '<td></td><td></td>';
+      html += '</tr>';
+   }
+
+   return html + '</table>';
+}
+
+// start (id null) or edit a trip: name, begin, end (finished trip), odometer readings, comment (edit)
+
+function gpsTripDialog(id)
+{
+   let trip = id && gpsTrips ? gpsTrips.trips.find(t => t.id == id) : null;
+
+   if (id && !trip)
+      return;
+
+   let now = Math.floor(Date.now() / 1000);
+   let form = $('<div></div>').addClass('dialog-content');
+   let input = function(key, label, type, value, attrs = {}) {
+      let el = $('<input></input>').attr('id', 'gpsTrip_' + key).attr('type', type).addClass('rounded-border input').css('width', '100%').val(value);
+      for (let a in attrs)
+         el.attr(a, attrs[a]);
+      form.append($('<div></div>').addClass('labelB1').html(label)).append(el);
+   };
+
+   input('name', 'Name', 'text', trip ? trip.name : 'Reise ' + new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }), { maxlength: 100 });
+   input('start', 'Beginn', 'datetime-local', gpsToLocalInput(trip ? trip.start : now));
+
+   if (trip && trip.stop != null)
+      input('stop', 'Ende', 'datetime-local', gpsToLocalInput(trip.stop));
+
+   input('odometer', 'km-Stand am Beginn (optional, sonst der der ersten Tour)', 'number', trip && trip.odometer ? trip.odometer : '', { min: 0, step: 1, placeholder: 'km' });
+
+   if (trip && trip.stop != null)
+      input('odometerend', 'km-Stand am Ende (optional, sonst der der letzten Tour)', 'number', trip.odometerend || '', { min: 0, step: 1, placeholder: 'km' });
+
+   if (trip)
+      form.append($('<div></div>').addClass('labelB1').html('Kommentar'))
+          .append($('<textarea></textarea>').attr('id', 'gpsTrip_comment').attr('rows', 4).attr('maxlength', 2000)
+                  .addClass('rounded-border input gpsTourComment').val(trip.comment || ''));
+
+   if (!trip)
+      form.append($('<div></div>').addClass('actSyncHint')
+                  .html('Zur Reise gehören die Touren, die ab dem Beginn starten, und die Tankstopps / Ausgaben ohne Tour in ihrem Zeitraum.'
+                        + ' Ein Beginn in der Vergangenheit übernimmt die Touren seitdem. Eine laufende Tour gehört immer dazu.'));
+
+   let toTime = key => { let v = $('#gpsTrip_' + key).val(); return v ? Math.floor(new Date(v).getTime() / 1000) : 0; };
+   let buttons = {};
+
+   buttons['Abbrechen'] = function() { $(this).dialog('close'); };
+   buttons[trip ? 'Speichern' : 'Starten'] = function() {
+      let obj = { "action" : trip ? "tripupdate" : "tripstart",
+                  "name" : $('#gpsTrip_name').val().trim(),
+                  "start" : toTime('start'),
+                  "odometer" : parseInt($('#gpsTrip_odometer').val()) || 0 };
+
+      if (trip) {
+         obj.id = trip.id;
+         obj.comment = $('#gpsTrip_comment').val().trim();
+         if (trip.stop != null) {
+            obj.stop = toTime('stop');
+            obj.odometerend = parseInt($('#gpsTrip_odometerend').val()) || 0;
+         }
+      }
+
+      $(this).dialog('close');
+      socket.send({ "event" : "gpstour", "object" : obj });
+   };
+
+   form.dialog({
+      modal: true,
+      width: Math.min(400, window.innerWidth - 20),
+      title: trip ? 'Reise bearbeiten' : 'Reise starten',
+      open: function() { $('#gpsTrip_name').focus().select(); },
+      buttons: buttons,
+      close: function() { $(this).dialog('destroy').remove(); }
+   });
+}
+
+function gpsTripStopDialog()
+{
+   let active = gpsTrips ? gpsTrips.active : null;
+
+   if (!active)
+      return;
+
+   let form = $('<div></div>').addClass('dialog-content')
+       .append($('<div></div>').html('Reise <b>' + gpsEscape(active.name) + '</b> beenden.'))
+       .append($('<div></div>').addClass('labelB1').html('Ende'))
+       .append($('<input></input>').attr('id', 'gpsTrip_stop').attr('type', 'datetime-local').addClass('rounded-border input').css('width', '100%')
+               .val(gpsToLocalInput(Math.floor(Date.now() / 1000))))
+       .append($('<div></div>').addClass('labelB1').html('km-Stand am Ende (optional)'))
+       .append($('<input></input>').attr('id', 'gpsTrip_odometerend').attr('type', 'number').attr('min', 0).attr('step', 1).attr('placeholder', 'km')
+               .addClass('rounded-border input').css('width', '100%'));
+
+   if (gpsTours && gpsTours.active)
+      form.append($('<div></div>').addClass('actSyncHint').html("Die laufende Tour '" + gpsEscape(gpsTours.active.name) + "' gehört zur Reise, sie wird nicht beendet."));
+
+   form.dialog({
+      modal: true,
+      width: Math.min(400, window.innerWidth - 20),
+      title: 'Reise beenden',
+      buttons: {
+         'Abbrechen': function() { $(this).dialog('close'); },
+         'Beenden': function() {
+            let v = $('#gpsTrip_stop').val();
+            let stop = v ? Math.floor(new Date(v).getTime() / 1000) : 0;
+            let odometer = parseInt($('#gpsTrip_odometerend').val()) || 0;
+            $(this).dialog('close');
+            socket.send({ "event" : "gpstour", "object" : { "action" : "tripstop", "stop" : stop, "odometer" : odometer } });
+         }
+      },
+      close: function() { $(this).dialog('destroy').remove(); }
+   });
+}
+
+function gpsTripDelete(id)
+{
+   let trip = gpsTrips ? gpsTrips.trips.find(t => t.id == id) : null;
+
+   if (!trip)
+      return;
+
+   confirmDialog(function() {
+      socket.send({ "event" : "gpstour", "object" : { "action" : "tripdelete", "id" : id } });
+   }, 'Reise <b>' + gpsEscape(trip.name) + '</b> löschen?<br/>Die Touren und Tankstopps bleiben erhalten, die anderen Ausgaben ohne Tour (Maut, Übernachtung, Camping, ...) werden mit gelöscht.', 'Löschen');
+}
+
 function gpsTourBtnSub(tour)
 {
    return tour ? gpsFmtDate(tour.start) + ' · ' + gpsFmtDistance(tour.distance) : '';
@@ -1377,6 +1896,8 @@ function gpsTourDetailsHtml(tour)
 
    html += '  </span></div>';
 
+   let trip = gpsTripOfTour(tour);   // the trip the tour belongs to
+
    // key / value table, two pairs per row (one on phones)
 
    let rows = [['Start', gpsFmtTime(tour.start)],
@@ -1387,6 +1908,8 @@ function gpsTourDetailsHtml(tour)
                ['Strecke (GPS)', gpsTourDistanceHtml(tour, tour.distance), 'gpsTourDistance'],
                ['Punkte', tour.points, 'gpsTourPoints']];
 
+   if (trip)
+      rows.push(['Reise', '<a class="gpsLink" title="Reise anzeigen" onclick="gpsSelectTrip(' + trip.id + ')">' + gpsEscape(trip.name) + '</a>']);
    if (tour.odometer)
       rows.push(['km-Stand Start', tour.odometer.toLocaleString('de-DE') + ' km']);
    if (tour.odometerend)
@@ -1397,6 +1920,10 @@ function gpsTourDetailsHtml(tour)
       rows.push(['Getankt', t.fuelStops + 'x · ' + gpsFmtLiters(t.liters) + ' · ' + gpsFmtMoney(t.fuelCosts)]);
    if (t.tollCosts)
       rows.push(['Maut', gpsFmtMoney(t.tollCosts)]);
+   if (t.nightCosts)
+      rows.push(['Übernachtung', gpsFmtMoney(t.nightCosts)]);
+   if (t.campingCosts)
+      rows.push(['Camping', gpsFmtMoney(t.campingCosts)]);
    if (t.ferries)
       rows.push(['Fähre', (t.ferries > 1 ? t.ferries + 'x · ' : '') + gpsFmtDuration(t.ferryTime) + ' · ' + gpsFmtDistance(t.ferryDistance)
                  + (t.ferryCosts ? ' · ' + gpsFmtMoney(t.ferryCosts) : '')]);
@@ -1411,21 +1938,7 @@ function gpsTourDetailsHtml(tour)
    if (t.consumptionGps != null)
       rows.push(['Ø Verbrauch (GPS)', gpsFmtConsumption(t.consumptionGps) + ' <span class="gpsTourSub">auf ' + Math.round(t.consumptionGpsKm) + ' km</span>']);
 
-   let narrow = window.innerWidth < 900;
-   let half = narrow ? rows.length : Math.ceil(rows.length / 2);
-
-   html += ' <div class="rounded-border gpsTourBody gpsTourBodyFlex"><table class="gpsDetailsTable">';
-
-   for (let i = 0; i < half; i++) {
-      let l = rows[i];
-      let r = narrow ? null : rows[i + half];
-      html += '<tr><td>' + l[0] + '</td><td class="gpsNum"' + (l[2] ? ' id="' + l[2] + '"' : '') + '>' + l[1] + '</td>';
-      if (!narrow)
-         html += r ? '<td class="gpsDetailsCol2">' + r[0] + '</td><td class="gpsNum"' + (r[2] ? ' id="' + r[2] + '"' : '') + '>' + r[1] + '</td>' : '<td></td><td></td>';
-      html += '</tr>';
-   }
-
-   html += ' </table>';
+   html += ' <div class="rounded-border gpsTourBody gpsTourBodyFlex">' + gpsDetailsTableHtml(rows);
 
    if (tour.comment)        // the comment to the right of the values (below them on narrow screens)
       html += ' <div class="gpsTourCommentText">' + gpsEscape(tour.comment).replace(/\n/g, '<br/>') + '</div>';
@@ -1453,7 +1966,7 @@ function gpsTourEventsHtml(data)
       return '<div class="gpsTourSub">Ereignisse werden geladen ...</div>';
 
    if (!data.events.length)
-      return '<div class="gpsTourSub">Keine Ereignisse. Tankstopps, Maut, Pausen, Nachtstopps, Fähren und Hinweise werden während der Aufzeichnung über die Buttons in der Leiste eingetragen, jeweils mit der aktuellen Position.</div>';
+      return '<div class="gpsTourSub">Keine Ereignisse. Tankstopps, Maut, Pausen, Nachtstopps, Camping, Fähren und Hinweise werden während der Aufzeichnung über die Buttons in der Leiste eingetragen, jeweils mit der aktuellen Position.</div>';
 
    let control = gpsHasControlRights();
    let html = '<table class="gpsEventTable">';
@@ -1538,7 +2051,7 @@ function gpsToggleRecording()
    let now = new Date();
    let defaultName = 'Tour ' + now.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
-   gpsNameDialog('Tour aufzeichnen', defaultName, 'Starten', function(name, odometer) {
+   gpsNameDialog('Tour starten', defaultName, 'Starten', function(name, odometer) {
       socket.send({ "event" : "gpstour", "object" : { "action" : "start", "name" : name, "odometer" : odometer } });
    }, true);
 }
@@ -1688,7 +2201,7 @@ function gpsNameDialog(title, value, okLabel, onOk, withOdometer = false, tour =
 
 // standalone: a fuel stop outside of a tour (view 'fuel'), with date / time instead of 'now'
 
-function gpsEventDialog(typeKey, id = null, standalone = false)
+function gpsEventDialog(typeKey, id = null, standalone = false, defaultTime = null)
 {
    let type = gpsEventTypes[typeKey];
 
@@ -1704,6 +2217,8 @@ function gpsEventDialog(typeKey, id = null, standalone = false)
          lists.unshift(gpsShownTour.events || []);
       if (gpsFuelList)
          lists.unshift(gpsFuelList.stops || []);
+      for (let trip of Object.values(gpsTripDetails))
+         lists.push(trip.costs || []);
 
       for (let list of lists)
          if (!ev)
@@ -1713,10 +2228,10 @@ function gpsEventDialog(typeKey, id = null, standalone = false)
    if (id && !ev)
       return;
 
-   if (ev && ev.tourid === 0)        // the fuel list carries the tour id, 0 -> entered outside of a tour
+   if (ev && ev.tourid === 0)        // the fuel list / trip costs carry the tour id, 0 -> entered outside of a tour
       standalone = true;
 
-   let labels = { 'amount': 'Menge [l]', 'price': ['fuel', 'toll', 'ferry'].includes(typeKey) ? 'Preis gesamt [€]' : 'Kosten [€] (optional)', 'odometer': 'km-Stand', 'note': 'Notiz' };
+   let labels = { 'amount': 'Menge [l]', 'price': ['fuel', 'toll', 'ferry', 'camping'].includes(typeKey) ? 'Preis gesamt [€]' : 'Kosten [€] (optional)', 'odometer': 'km-Stand', 'note': 'Notiz' };
    let form = $('<div></div>').addClass('dialog-content gpsEventDialog')
        .append($('<div></div>').addClass('actDetailsHead').html('<span class="mdi ' + type.icon + '" style="color:' + type.color + '"></span> ' + type.label
                                                                 + (standalone ? ' · außerhalb einer Tour' : ev ? ' · ' + gpsFmtTime(ev.time) : ' · jetzt, mit der aktuellen Position')));
@@ -1724,7 +2239,7 @@ function gpsEventDialog(typeKey, id = null, standalone = false)
    if (standalone) {
       form.append($('<div></div>').addClass('labelB1').html('Datum / Zeit'));
       form.append($('<input></input>').attr('id', 'gpsEv_time').attr('type', 'datetime-local').addClass('rounded-border input').css('width', '100%')
-                  .val(gpsToLocalInput(ev ? ev.time : Math.floor(Date.now() / 1000))));
+                  .val(gpsToLocalInput(ev ? ev.time : defaultTime || Math.floor(Date.now() / 1000))));
    }
 
    for (let field of type.fields) {
@@ -1782,7 +2297,7 @@ function gpsEventDialog(typeKey, id = null, standalone = false)
       modal: true,
       width: Math.min(400, window.innerWidth - 20),
       title: ev ? 'Ereignis ändern' : type.label + ' eintragen',
-      open: function() { $('#gpsEv_' + (standalone ? 'odometer' : type.fields[0])).focus(); },
+      open: function() { $('#gpsEv_' + (standalone && type.fields.includes('odometer') ? 'odometer' : type.fields[0])).focus(); },
       buttons: buttons,
       close: function() { $(this).dialog('destroy').remove(); }
    });
@@ -1877,6 +2392,10 @@ function gpsFmtTotals(t, sep)
       parts.push('Maut ' + gpsFmtMoney(t.tollCosts));
    if (t.ferryCosts)
       parts.push('Fähre ' + gpsFmtMoney(t.ferryCosts));
+   if (t.nightCosts)
+      parts.push('Übernachtung ' + gpsFmtMoney(t.nightCosts));
+   if (t.campingCosts)
+      parts.push('Camping ' + gpsFmtMoney(t.campingCosts));
    if (t.otherCosts)
       parts.push('Sonstiges ' + gpsFmtMoney(t.otherCosts));
    if (t.totalCosts)

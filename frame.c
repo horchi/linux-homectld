@@ -144,9 +144,10 @@ int HomeCtl::init()
 
    applyConfigurationSpecials();
 
-   // resume a GPS tour which was active at the last shutdown
+   // resume a GPS tour (and the trip) which was active at the last shutdown
 
    gpsTourInit();
+   gpsTripInit();
 
    // homeMaticInterface - the channels of the blinds known from the last run (table 'homematic'),
    //   the blinds can be switched even if the CCU / the service doesn't answer at the start
@@ -434,6 +435,9 @@ int HomeCtl::initDb()
 
    tableGpsTourEvents = new cDbTable(connection, "gpstourevents");
    if (tableGpsTourEvents->open() != success) return fail;
+
+   tableGpsTrips = new cDbTable(connection, "gpstrips");
+   if (tableGpsTrips->open() != success) return fail;
 
    tableActivities = new cDbTable(connection, "activities");
    if (tableActivities->open(1 /*allow alter*/) != success) return fail;
@@ -894,6 +898,26 @@ int HomeCtl::initDb()
    selectGpsFuelEvents->build(" from %s where type = 'fuel' order by time", tableGpsTourEvents->quotedTableName());
 
    status += selectGpsFuelEvents->prepare();
+
+   // the events outside of a tour (fuel, and costs during a trip) in time order
+
+   selectGpsStandaloneEvents = new cDbStatement(tableGpsTourEvents);
+
+   selectGpsStandaloneEvents->build("select ");
+   selectGpsStandaloneEvents->bindAllOut();
+   selectGpsStandaloneEvents->build(" from %s where tourid = 0 order by time", tableGpsTourEvents->quotedTableName());
+
+   status += selectGpsStandaloneEvents->prepare();
+
+   // all trips, newest first
+
+   selectGpsTrips = new cDbStatement(tableGpsTrips);
+
+   selectGpsTrips->build("select ");
+   selectGpsTrips->bindAllOut();
+   selectGpsTrips->build(" from %s order by starttime desc", tableGpsTrips->quotedTableName());
+
+   status += selectGpsTrips->prepare();
 
    // ------------------
    // Garmin activities, newest first
@@ -1599,6 +1623,9 @@ int HomeCtl::exitDb()
    delete selectGpsTours;          selectGpsTours = nullptr;
    delete selectGpsTourEvents;     selectGpsTourEvents = nullptr;
    delete selectGpsFuelEvents;     selectGpsFuelEvents = nullptr;
+   delete selectGpsStandaloneEvents; selectGpsStandaloneEvents = nullptr;
+   delete selectGpsTrips;          selectGpsTrips = nullptr;
+   delete tableGpsTrips;           tableGpsTrips = nullptr;
    delete tableGpsTourEvents;      tableGpsTourEvents = nullptr;
    delete selectGpsTourSamples;    selectGpsTourSamples = nullptr;
    delete tableGpsTours;           tableGpsTours = nullptr;

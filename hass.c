@@ -426,6 +426,23 @@ int HomeCtl::mqttNodeRedPublishAction(SensorData& sensor, double value, bool pub
    if (!publishOnly && sensor.type == "HMB" && homeMaticViaService())
       return homeMaticServiceAction(sensor, value, noStop);
 
+   if (publishOnly)
+   {
+      // only changes: value, state or text differ from the last publish (this is called on
+      //   every, possibly unchanged, update of the sensor)
+
+      bool changed {!sensor.published || sensor.publishedValue != value
+                    || sensor.publishedState != sensor.state || sensor.publishedText != sensor.text};
+
+      if (!changed)
+         return done;
+
+      sensor.published = true;
+      sensor.publishedValue = value;
+      sensor.publishedState = sensor.state;
+      sensor.publishedText = sensor.text;
+   }
+
    json_t* oJson = json_object();
    char* key {};
 
@@ -451,7 +468,9 @@ int HomeCtl::mqttNodeRedPublishAction(SensorData& sensor, double value, bool pub
          json_object_set_new(oJson, "action", json_string("ACTION"));
    }
    else
+   {
       json_object_set_new(oJson, "action", json_string("CHANGE"));
+   }
 
    char* message = json_dumps(oJson, JSON_REAL_PRECISION(4));
    json_decref(oJson);

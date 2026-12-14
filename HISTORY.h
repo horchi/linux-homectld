@@ -5,8 +5,8 @@
  *
  */
 
-#define _VERSION     "0.1.107"
-#define VERSION_DATE "13.12.2026"
+#define _VERSION     "0.1.108"
+#define VERSION_DATE "14.12.2026"
 
 #ifdef GIT_REV
 #  define VERSION _VERSION "-GIT" GIT_REV
@@ -16,6 +16,9 @@
 
 /*
  * ----------------------------------------
+
+2026-12-14: version 0.1.108
+    - change: MQTT: homectld2mqtt/changes only on a change of value, state or text (was every update)
 
 2026-12-13: version 0.1.107
     - added:  GPS: trips bracket tours and standalone events by time, costs and consumption of the whole trip (new table 'gpstrips')

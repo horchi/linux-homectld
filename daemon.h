@@ -256,6 +256,13 @@ class HomeCtl : public cWebInterface, public Service
          int ctMax {0};
          std::string colorMode;            // deCONZ: 'hs', 'xy' (color) or 'ct' (white)
 
+         // the last published on <INSTANCE>2mqtt/changes, for its 'changed' field
+
+         bool published {false};
+         double publishedValue {0.0};
+         bool publishedState {false};
+         std::string publishedText;
+
          // fact
 
          std::string type;

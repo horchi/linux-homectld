@@ -5,7 +5,7 @@
  *
  */
 
-#define _VERSION     "0.1.111"
+#define _VERSION     "0.1.112"
 #define VERSION_DATE "19.12.2026"
 
 #ifdef GIT_REV
@@ -16,6 +16,9 @@
 
 /*
  * ----------------------------------------
+
+2026-12-19: version 0.1.112
+    - added:  documentation of the MQTT interface for own sensors (doc/own-sensors.md)
 
 2026-12-19: version 0.1.111
     - bugfix: sensors with types of older versions (e.g. with blanks) could not be deleted

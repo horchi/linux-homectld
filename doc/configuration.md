@@ -75,7 +75,7 @@ Tour recording (`gpsTour...`), u-blox receiver (`gpsUblox...`) and dish alignmen
   communicate over, e.g. `tcp://192.168.200.101:1883`. Without it most interfaces (one wire, converters, HomeMatic,
   S 3200, GPS, ...) don't work.
 - **User** / **Password** (`mqttUser` / `mqttPassword`): login at the broker, empty = anonymous.
-- **Zusätzliche sensor Topics** (`mqttSensorTopics`): see [MQTT Converter](mqtt-converter.md#how-it-works).
+- **Zusätzliche sensor Topics** (`mqttSensorTopics`): see [Own Sensors](own-sensors.md#topics) and [MQTT Converter](mqtt-converter.md#how-it-works).
 - **MQTT Topic des Arduino Interface** (`arduinoTopic`, default `homectld2mqtt/arduino`): base topic of an Arduino
   I/O board (sketch in `arduino/`); its values are read from `<topic>/out`, the interval is sent to `<topic>/in`.
   Empty = no Arduino.

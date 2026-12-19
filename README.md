@@ -42,6 +42,7 @@ If you like the project and want to support it
 - Supports the VE.Direct-HEX-Protocol-Phoenix-Inverter protocol of Victron devices
 - Act as frontend of LMS (Logitech Media Server)
 - Act as a remote control of the VDR (Linux Video Disc Recorder)
+- Own sensors of any device or program by MQTT (JSON message, commands, settings) - see [Own Sensors](doc/own-sensors.md)
 - Script adapter/converter interface for custom MQTT messages - to be able to integrate almost all sensors that deliver data via MQTT,
   editable and testable in the WEBIF (*Setup -> MQTT Konverter*) - see [MQTT Converter](doc/mqtt-converter.md)
 - Windy App / Windy App Map to display wind data from https://windy.app/de/widgets - see [Windy App](doc/windy.md)
@@ -87,6 +88,7 @@ If you like the project and want to support it
 | [GPS Tours](doc/gps.md) | live position, tour recording, trips, ferries, dish alignment, fuel stops and consumption |
 | [HASP Panel](doc/hasp.md) | openHASP touch panel as display |
 | [Garmin Activities](doc/garmin.md) | activities of a Garmin Connect account |
+| [Own Sensors](doc/own-sensors.md) | MQTT interface for own sensors: topics, naming of type and address, data / init message, commands, settings |
 | [MQTT Converter](doc/mqtt-converter.md) | converter scripts for MQTT messages of foreign devices (e.g. TASMOTA), setup page, test |
 | [Lua Interface](doc/lua.md) | scripts for calculated values and outputs |
 | [Scenes](doc/scenes.md) | steps (set, wait, wait for, condition) started by a symbol widget, e.g. multi media automation |

@@ -22,7 +22,7 @@ or in the WEBIF on the setup page *MQTT Konverter*.
    - `$4` the call count of this script since the start of homectld (1 at the first call, e.g. to send the
      message with `"action": "init"` once)
 4. The script publishes one message per sensor to `$1`, e.g. by `mosquitto_pub -L $1 -m '<json>'`, homectld
-   takes it like the messages of its own MQTT sensors.
+   takes it like the messages of its own MQTT sensors, see [Own Sensors](own-sensors.md).
 
 Without a converter the message has to be in the format of homectld already, else the log shows
 `Can't parse json` resp. `Missing 'type'`.
@@ -37,22 +37,15 @@ Without a converter the message has to be in the format of homectld already, els
 
 ### Message to homectld
 
+The script publishes the messages of [Own Sensors](own-sensors.md#data-message), e.g.
+
 ```json
 { "type": "TASMOTA", "address": 1, "kind": "value", "title": "Actual Load", "unit": "W", "valid": true, "value": 473 }
 ```
 
-| Field | Content |
-|-------|---------|
-| `type` | sensor type, free text in capitals (e.g. `TASMOTA`, `BBQ`), the sensors appear in *Setup -> Sensor Setup* under this type |
-| `address` | number of the sensor within the type |
-| `kind` | `value` (number in `value`), `status` (on / off in `state`), `text` (text in `text`) |
-| `title`, `unit` | title and unit of the sensor (the title can be changed in the sensor setup) |
-| `valid` | `false` marks the value as invalid (faded) |
-| `action` | `init` once with the first message (`$4` = 1), else `update` (default) |
-| `topic` | with `init`: command topic to switch the sensor from the WEBIF; for a TASMOTA topic (`cmnd/...`) homectld sends `ON` / `OFF` / `TOGGLE`, else a JSON `{ "type", "address", "value" }` |
-| `rights` | with `init`: rights needed to switch (e.g. `2` = control) |
-| `battery` | battery charge [%], optional |
-| `maxage` | seconds, without a new message for this time the sensor gets invalid, optional |
+The fields, the rules for type and address (1-8 letters / digits, no type of homectld) and the init message with
+the command topic are described there. Specific to the converters: send the init message once with the first
+call (`$4` = 1); for a TASMOTA command topic (`cmnd/...`) homectld sends the plain `ON` / `OFF` / `TOGGLE`.
 
 `jq` (taking values out of the JSON of the device) and `jo` (building the JSON) help, see the examples in
 `etc/mqtt.d/` of the source tree (not installed by `make install`, copy the ones you need to `/etc/homectld/mqtt.d`):

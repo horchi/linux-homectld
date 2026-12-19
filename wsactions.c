@@ -1962,13 +1962,14 @@ int HomeCtl::storeSensorSetup(json_t* obj, long client)
 //***************************************************************************
 // Delete Value Fact
 //   withData: also its samples, peaks, the last state, the alerts and the element of the schema
+//   the type is escaped, not checked - older versions stored types with any character (e.g. 'Refoss S')
 //***************************************************************************
 
 int HomeCtl::deleteValueFact(const char* type, long address, bool withData)
 {
-   if (!isValidSensorType(type))
+   if (isEmpty(type))
    {
-      tell(eloAlways, "Error: Invalid sensor type '%s', not deleted", type);
+      tell(eloAlways, "Error: Missing sensor type, not deleted");
       return fail;
    }
 
@@ -1977,12 +1978,14 @@ int HomeCtl::deleteValueFact(const char* type, long address, bool withData)
    if (strcmp(type, "SCN") == 0)
       sceneStop(address, "gelöscht");
 
-   tableValueFacts->deleteWhere("type = '%s' and address = %ld", type, address);
+   std::string escType {connection->escapeSqlString(type)};
+
+   tableValueFacts->deleteWhere("type = '%s' and address = %ld", escType.c_str(), address);
 
    if (withData)
    {
       for (cDbTable* table : { tableSamples, tablePeaks, tableIoStates, tableSensorAlert, tableSchemaConf })
-         table->deleteWhere("type = '%s' and address = %ld", type, address);
+         table->deleteWhere("type = '%s' and address = %ld", escType.c_str(), address);
    }
 
    return success;

@@ -5,8 +5,8 @@
  *
  */
 
-#define _VERSION     "0.1.110"
-#define VERSION_DATE "16.12.2026"
+#define _VERSION     "0.1.111"
+#define VERSION_DATE "19.12.2026"
 
 #ifdef GIT_REV
 #  define VERSION _VERSION "-GIT" GIT_REV
@@ -16,6 +16,9 @@
 
 /*
  * ----------------------------------------
+
+2026-12-19: version 0.1.111
+    - bugfix: sensors with types of older versions (e.g. with blanks) could not be deleted
 
 2026-12-16: version 0.1.110
     - added:  LMC: play or append a whole genre, artist, album or year

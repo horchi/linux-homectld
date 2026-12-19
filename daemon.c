@@ -1980,7 +1980,7 @@ static bool isP4MqttdType(const char* type)
 //***************************************************************************
 // Is Valid Sensor Type
 //   1 to (size of the column TYPE) letters / digits - longer ones the database would truncate,
-//   other characters are not allowed in the statements (e.g. deleteValueFact())
+//   other characters are not allowed in statements built with the type
 //***************************************************************************
 
 bool HomeCtl::isValidSensorType(const char* type)

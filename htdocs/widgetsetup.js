@@ -1042,6 +1042,22 @@ function dashboardSetup(did)
                   .append($('<div></div>')
                           .css('display', 'flex')
                           .append($('<span></span>')
+                                  .html('Recht'))
+                          .append($('<span></span>')
+                                  .append($('<select></select>')
+                                          .addClass('rounded-border inputSetting')
+                                          .attr('id', 'dashRights')
+                                          .attr('title', 'Das Dashboard wird nur Benutzern mit diesem Recht angezeigt')
+                                          .append($('<option></option>').val(0x01).html('View'))
+                                          .append($('<option></option>').val(0x02).html('Control'))
+                                          .append($('<option></option>').val(0x04).html('Full Control'))
+                                          .append($('<option></option>').val(0x08).html('Settings'))
+                                          .append($('<option></option>').val(0x10).html('Admin'))
+                                          .val(dashboards[dashboardId].options.rights || 0x01)
+                                         )))
+                  .append($('<div></div>')
+                          .css('display', 'flex')
+                          .append($('<span></span>')
                                   .html('Gruppe'))
                           .append($('<span></span>')
                                   .append($('<input></input>')
@@ -1108,6 +1124,7 @@ function dashboardSetup(did)
             dashboards[dashboardId].options.heightfactorKiosk = $("#heightfactorKiosk").val();
             dashboards[dashboardId].options.widthfactorKiosk = $("#widthfactorKiosk").val();
             dashboards[dashboardId].options.layout = $("#dashLayout").val();
+            dashboards[dashboardId].options.rights = parseInt($("#dashRights").val()) || 0x01;
             console.log("set options: " + JSON.stringify(dashboards[dashboardId].options, undefined, 4));
             dashboards[dashboardId].title = $("#dashTitle").val();
             dashboards[dashboardId].symbol = $("#dashSymbol").val();

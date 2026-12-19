@@ -48,6 +48,7 @@ If you like the project and want to support it
 - Control of WiFi management via nmcli client integrated in the web interface
 - Control of system services via systemd integrated in the web interface
 - Display and filtering of rsyslog logs files integrated in the web interface
+- Devices of the DHCP server dnsmasq (fixed and dynamic addresses, last seen) - see [Stand Alone Server](doc/standalone-server.md)
 - HomeMatic blind actuators directly via a CUL USB stick
   or by using NodeRed as bridge to the CCU (alternative to the CUL stick) - see [HomeMatic](doc/homematic.md)
 - Light and blind control by fixed times or sun times,

@@ -5,8 +5,8 @@
  *
  */
 
-#define _VERSION     "0.1.109"
-#define VERSION_DATE "14.12.2026"
+#define _VERSION     "0.1.110"
+#define VERSION_DATE "16.12.2026"
 
 #ifdef GIT_REV
 #  define VERSION _VERSION "-GIT" GIT_REV
@@ -16,6 +16,18 @@
 
 /*
  * ----------------------------------------
+
+2026-12-16: version 0.1.110
+    - added:  LMC: play or append a whole genre, artist, album or year
+    - added:  LMC: mark tracks as LMS favorites
+    - added:  LMC: layout for phones in landscape
+    - added:  setup page 'dnsmasq': devices of the DHCP server, online check, fixed addresses, aliases, block
+    - added:  presence sensors (PRES) of the devices known by dnsmasq, HTML widget template 'Anwesenheit'
+    - change: LMC: shuffle disabled while the random mix is running
+    - bugfix: LMC: browsing a year showed all tracks
+    - change: sensor types checked on adding (1-8 letters/digits)
+    - bugfix: IO setup: category of a deleted type remained until reload
+    - added:  dashboard view rights to dashboard setup
 
 2026-12-14: version 0.1.109
     - added:  LMC: remove single tracks from the playlist, clear the playlist, save it as LMS playlist

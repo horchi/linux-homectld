@@ -505,6 +505,22 @@ Table fahchannels
 }
 
 // ----------------------------------------------------------------
+// Table dnsmasqhosts - devices seen by the DHCP server dnsmasq
+// ----------------------------------------------------------------
+
+Table dnsmasqhosts
+{
+   MAC                                  ""  mac                  Ascii       17 Primary,
+
+   INSSP                                ""  inssp                Int          0 Meta,
+   UPDSP                                ""  updsp                Int          0 Meta,
+
+   LASTSEEN  "last renewal of the lease"    lastseen             DateTime     0 Data,
+   IP                 "of the last lease"   ip                   Ascii       15 Data,
+   NAME               "of the last lease"   name                 Ascii       64 Data,
+}
+
+// ----------------------------------------------------------------
 // System Tables
 // ----------------------------------------------------------------
 

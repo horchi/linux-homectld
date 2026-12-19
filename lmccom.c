@@ -5,6 +5,8 @@
  *
  */
 
+#include <set>
+
 #include "lib/common.h"
 #include "lib/json.h"
 
@@ -224,6 +226,17 @@ int LmcCom::update(int stateOnly)
       json_decref(jResult);
    }
 
+   // random mix of the plugin RandomPlay ('track', 'album', ...), null if none
+
+   playerState.plRandomMix = "";
+
+   if (restQuery("randomplayisactive") == success)
+   {
+      json_t* jResult {getRestResult()};
+      playerState.plRandomMix = getStringByPath(jResult, "result/_randomplayisactive", "");
+      json_decref(jResult);
+   }
+
    if (restQuery("playlist", {"tracks", "?"}) != success)
       return fail;
 
@@ -349,6 +362,33 @@ int LmcCom::update(int stateOnly)
    }
 
    json_decref(jData);
+
+   // favorites of the LMS (plugin Favorites, top level) -> mark the tracks by their url
+
+   std::set<std::string> favoriteUrls;
+
+   if (restQuery("favorites", {"items", "0", "999", "want_url:1"}) == success)
+   {
+      json_t* jFavorites {getRestResult()};
+      json_t* jLoop {getObjectByPath(jFavorites, "result/loop_loop")};
+      size_t favIndex {0};
+      json_t* jFavorite {};
+
+      json_array_foreach(jLoop, favIndex, jFavorite)
+      {
+         const char* url {getStringFromJson(jFavorite, "url", "")};
+
+         if (!isEmpty(url))
+            favoriteUrls.insert(url);
+      }
+
+      json_decref(jFavorites);
+   }
+
+   for (auto& track : tracks)
+      track.favorite = !track.file.empty() && favoriteUrls.count(track.file);
+
+   playerState.favorite = getCurrentTrack()->favorite;
 
    playerState.plCount = tracks.size();
    tell(eloDebugLmc, "[LMC] Playlist updated, got %d track", playerState.plCount);
@@ -782,7 +822,9 @@ int LmcCom::parseTracks(json_t* jObj, ListItem& item)
 
 int LmcCom::parseYears(json_t* jObj, ListItem& item)
 {
-   item.id = std::to_string(getIntFromJson(jObj, "id"));
+   // years have no id, the year itself is the key
+
+   item.id = std::to_string(getIntFromJson(jObj, "year", 0));
    item.content = std::to_string(getIntFromJson(jObj, "year", 0));
    return success;
 }

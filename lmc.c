@@ -309,6 +309,8 @@ int HomeCtl::lmcPlayerState2Json(json_t* obj)
    json_object_set_new(state, "plCount", json_integer(currentState->plCount));
    json_object_set_new(state, "plShuffle", json_integer(currentState->plShuffle));
    json_object_set_new(state, "plRepeat", json_integer(currentState->plRepeat));
+   json_object_set_new(state, "favorite", json_boolean(currentState->favorite));
+   json_object_set_new(state, "plRandomMix", json_string(currentState->plRandomMix.c_str()));
    json_object_set_new(state, "muted", json_boolean(currentState->muted));
    json_object_set_new(state, "mode", json_string(currentState->mode.c_str()));
    json_object_set_new(state, "trackTime", json_integer(currentState->trackTime));
@@ -407,6 +409,7 @@ int HomeCtl::lmcPlaylist2Json(json_t* obj)
       json_object_set_new(oTrack, "title", json_string(track->title.c_str()));
       json_object_set_new(oTrack, "artist", json_string(track->artist.c_str()));
       json_object_set_new(oTrack, "album", json_string(track->album.c_str()));
+      json_object_set_new(oTrack, "favorite", json_boolean(track->favorite));
       json_object_set_new(oTrack, "source", json_string(lmcTrackSource(track->file)));
 
       std::string url;
@@ -469,6 +472,29 @@ int HomeCtl::lmcMainMenu2Json(json_t* obj)
 }
 
 //***************************************************************************
+// LMC Collection Filter
+//   filter of playlistcontrol / tracks for all tracks of a genre, artist,
+//   album or year, empty for other types
+//***************************************************************************
+
+std::string HomeCtl::lmcCollectionFilter(const std::string& type, const std::string& id)
+{
+   if (id.empty())
+      return "";
+
+   if (type == "genres")
+      return "genre_id:" + id;
+   else if (type == "artists")
+      return "artist_id:" + id;
+   else if (type == "albums")
+      return "album_id:" + id;
+   else if (type == "years")
+      return "year:" + id;          // 'year_id' isn't supported by the LMS
+
+   return "";
+}
+
+//***************************************************************************
 // LMC Action
 //***************************************************************************
 
@@ -502,11 +528,27 @@ int HomeCtl::performLmcAction(json_t* oObject, long client)
       tell(eloLmc, "[LMC] Menu got action '%s', actualMenu '%s', what '%s', type '%s', id '%s'",
            action.c_str(), LmcCom::toName(actualMenu), what.c_str(), type.c_str(), id.c_str());
 
+      if (!type.length())
+         type = LmcCom::toName(actualMenu);
+
+      // a whole genre, artist, album or year -> load (playnow) or add (append) all its tracks
+
+      std::string collection {lmcCollectionFilter(type, id)};
+
+      if (!collection.empty())
+      {
+         tell(eloLmc, "[LMC] %s all tracks of '%s'", what == "playnow" ? "Playing" : "Appending", collection.c_str());
+
+         if (what == "playnow")
+            lmc->restQuery("playlistcontrol", {"cmd:load", collection});
+         else if (what == "append")
+            lmc->restQuery("playlistcontrol", {"cmd:add", collection});
+
+         return done;
+      }
+
       if (what == "playnow")
       {
-         if (!type.length())
-            type = LmcCom::toName(actualMenu);
-
          if (type == "tracks")
          {
             lmc->restQuery("playlist", {"clear"});
@@ -546,9 +588,6 @@ int HomeCtl::performLmcAction(json_t* oObject, long client)
       }
       else if (what == "append")
       {
-         if (!type.length())
-            type = LmcCom::toName(actualMenu);
-
          if (type == "playlists")
             lmc->restQuery("playlistcontrol", {"cmd:add", "playlist_id:" + id});
          else if (type.empty() || type == "tracks")
@@ -570,6 +609,8 @@ int HomeCtl::performLmcAction(json_t* oObject, long client)
       int total {0};
       std::string queryMenuString;
       std::string special;
+      std::string collectionType;          // track list of a whole genre, artist, album or year
+      std::string collectionId;
       int status {success};
 
       std::string clickedText {getStringFromJson(oObject, "text", "")};
@@ -612,35 +653,20 @@ int HomeCtl::performLmcAction(json_t* oObject, long client)
 
          else if (queryMenu == LmcCom::rqtAlbums)
          {
+            collectionType = LmcCom::toName(queryMenu);
+            collectionId = id;
             queryMenu = LmcCom::rqtTracks;
             filters.push_back("tags:distbhz1kyuAACGPSE");
             filters.push_back("sort:tracknum");
             filters.push_back("album_id:" + id);
          }
 
-         else if (queryMenu == LmcCom::rqtGenres)
+         else if (queryMenu == LmcCom::rqtGenres || queryMenu == LmcCom::rqtYears || queryMenu == LmcCom::rqtArtists)
          {
+            collectionType = LmcCom::toName(queryMenu);
+            collectionId = id;
             queryMenu = LmcCom::rqtTracks;
-            char* tmp {};
-            asprintf(&tmp, "genre_id:%s", id.c_str());
-            filters.push_back(tmp);
-            free(tmp);
-         }
-         else if (queryMenu == LmcCom::rqtYears)
-         {
-            queryMenu = LmcCom::rqtTracks;
-            char* tmp {};
-            asprintf(&tmp, "year_id:%s", id.c_str());
-            filters.push_back(tmp);
-            free(tmp);
-         }
-         else if (queryMenu == LmcCom::rqtArtists)
-         {
-            queryMenu = LmcCom::rqtTracks;
-            char* tmp {};
-            asprintf(&tmp, "artist_id:%s", id.c_str());
-            filters.push_back(tmp);
-            free(tmp);
+            filters.push_back(lmcCollectionFilter(collectionType, id));
          }
          else if (queryMenu == LmcCom::rqtRadios)
          {
@@ -693,6 +719,12 @@ int HomeCtl::performLmcAction(json_t* oObject, long client)
          json_object_set_new(oMenu, "type", json_string(LmcCom::toName(queryMenu)));
       else
          json_object_set_new(oMenu, "type", json_string(queryMenuString.c_str()));
+
+      if (!collectionType.empty())
+      {
+         json_object_set_new(oMenu, "collectionType", json_string(collectionType.c_str()));
+         json_object_set_new(oMenu, "collectionId", json_string(collectionId.c_str()));
+      }
 
       if (status == success)
       {
@@ -761,9 +793,51 @@ int HomeCtl::performLmcAction(json_t* oObject, long client)
    else if (action == "repeat")
       lmc->restQuery("playlist", {"repeat"});
    else if (action == "shuffle")
-      lmc->restQuery("playlist", {"shuffle"}); // modes; 0, 1, 2
+   {
+      // the random mix (plugin RandomPlay) refills only an unshuffled playlist
+
+      if (lmc->getPlayerState()->plRandomMix.empty())
+         lmc->restQuery("playlist", {"shuffle"}); // modes; 0, 1, 2
+   }
    else if (action == "randomTracks")
+   {
+      lmc->restQuery("playlist", {"shuffle", "0"});
       lmc->restQuery("randomplay", {"tracks"});
+   }
+   else if (action == "favorite")
+   {
+      // toggle a track ('id' index in the playlist, without the current one) as favorite
+      //   of the LMS (plugin Favorites), shown by all LMS clients
+
+      int idx {id.length() ? atoi(id.c_str()) : -1};
+
+      if (idx >= lmc->getTrackCount())
+         return done;
+
+      TrackInfo* track {idx >= 0 ? lmc->getTrack(idx) : lmc->getCurrentTrack()};
+
+      if (track->file.empty())
+         return done;
+
+      if (track->favorite)
+         lmc->restQuery("favorites", {"delete", "url:" + track->file});
+      else
+         lmc->restQuery("favorites", {"add", "url:" + track->file, "title:" + track->title, "type:audio"});
+
+      tell(eloLmc, "[LMC] '%s' %s the favorites", track->title.c_str(), track->favorite ? "removed from" : "added to");
+
+      // same url may be in the playlist more than once
+
+      bool favorite {!track->favorite};
+      std::string file {track->file};
+
+      for (int i = 0; i < lmc->getTrackCount(); i++)
+         if (lmc->getTrack(i)->file == file)
+            lmc->getTrack(i)->favorite = favorite;
+
+      lmc->getPlayerState()->favorite = lmc->getCurrentTrack()->favorite;
+      lmcUpdates();
+   }
    else if (action == "volumeDown")
       lmc->restQuery("mixer", {"volume", "-5"});
    else if (action == "volumeUp")

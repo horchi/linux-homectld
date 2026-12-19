@@ -35,6 +35,10 @@ std::list<HomeCtl::ConfigItemDef> HomeCtl::configuration
    { "eloquence",                 ctBitSelect, "1",          "N", false, "Daemon", "Log Eloquence", "", "doc/configuration.md#daemon" },
    { "hiddenCategories",          ctMultiSelect, "",         "N", false, "Daemon", "Ausgeblendete Kategorien", "Kategorien dieser Seite die nicht benötigt werden (z.B. GPS, Garmin), ihre Einstellungen bleiben erhalten", "doc/configuration.md#daemon" },
 
+   { "dnsmasqFixedRange",         ctString,  "",             "N", false, "Daemon", "dnsmasq: Bereich feste Adressen", "Aus diesem Bereich werden auf der Seite dnsmasq freie Adressen für feste IPs vorgeschlagen, z.B. 192.168.1.100-192.168.1.199; leer: das ganze Netz außerhalb des dynamischen Bereichs. Andere Adressen können weiterhin eingetragen werden", "doc/standalone-server.md#dnsdhcp" },
+   { "presenceDevices",           ctString,  "",             "N", false, "Daemon", "Anwesenheit: Geräte", "Regulärer Ausdruck auf den Namen der Geräte mit fester Adresse (dnsmasq), nur passende werden als Sensoren 'Anwesenheit' angelegt, z.B. ^iphone-|^ipad-  (Groß-/Kleinschreibung egal), leer: alle", "doc/standalone-server.md#presence" },
+   { "presenceTimeout",           ctInteger, "15",           "N", false, "Daemon", "Anwesenheit: abwesend nach [min]", "Ein Gerät (Sensoren 'Anwesenheit', benötigt den DHCP Server dnsmasq) gilt als abwesend, wenn es so lange nicht im Netz gesehen wurde. Telefone schlafen und antworten nicht immer, daher nicht zu kurz wählen", "doc/standalone-server.md#presence" },
+
    // GPS tour recording
 
    { "gpsTourMinDistance",        ctInteger, "25",           "N", false, "GPS", "Tour: Mindestbewegung [m]", "Ein Punkt wird aufgezeichnet wenn die Position sich mindestens um diese Distanz geändert hat", "doc/gps.md#recording" },

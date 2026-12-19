@@ -439,6 +439,9 @@ int HomeCtl::initDb()
    tableGpsTrips = new cDbTable(connection, "gpstrips");
    if (tableGpsTrips->open() != success) return fail;
 
+   tableDnsmasqHosts = new cDbTable(connection, "dnsmasqhosts");
+   if (tableDnsmasqHosts->open() != success) return fail;
+
    tableActivities = new cDbTable(connection, "activities");
    if (tableActivities->open(1 /*allow alter*/) != success) return fail;
 
@@ -918,6 +921,17 @@ int HomeCtl::initDb()
    selectGpsTrips->build(" from %s order by starttime desc", tableGpsTrips->quotedTableName());
 
    status += selectGpsTrips->prepare();
+
+   // all devices seen by the DHCP server dnsmasq
+
+   selectDnsmasqHosts = new cDbStatement(tableDnsmasqHosts);
+
+   selectDnsmasqHosts->build("select ");
+   selectDnsmasqHosts->bindAllOut();
+   selectDnsmasqHosts->bind("INSSP", cDBS::bndOut, ", ");     // meta field, not in bindAllOut()
+   selectDnsmasqHosts->build(" from %s", tableDnsmasqHosts->quotedTableName());
+
+   status += selectDnsmasqHosts->prepare();
 
    // ------------------
    // Garmin activities, newest first
@@ -1626,6 +1640,8 @@ int HomeCtl::exitDb()
    delete selectGpsStandaloneEvents; selectGpsStandaloneEvents = nullptr;
    delete selectGpsTrips;          selectGpsTrips = nullptr;
    delete tableGpsTrips;           tableGpsTrips = nullptr;
+   delete selectDnsmasqHosts;      selectDnsmasqHosts = nullptr;
+   delete tableDnsmasqHosts;       tableDnsmasqHosts = nullptr;
    delete tableGpsTourEvents;      tableGpsTourEvents = nullptr;
    delete selectGpsTourSamples;    selectGpsTourSamples = nullptr;
    delete tableGpsTours;           tableGpsTours = nullptr;
@@ -1693,6 +1709,10 @@ int HomeCtl::readConfiguration(bool initial)
 
    getConfigItem("aggregateInterval", aggregateInterval);
    getConfigItem("aggregateHistory", aggregateHistory);
+
+   getConfigItem("presenceTimeout", presenceTimeout, 15);
+   getConfigItem("presenceDevices", presenceDevices, "");
+   getConfigItem("dnsmasqFixedRange", dnsmasqFixedRange, "");
 
    getConfigItem("gpsTourMinDistance", gpsTourMinDistance, 25);
    getConfigItem("gpsTourPauseAfter", gpsTourPauseAfter, 5);
@@ -1961,6 +1981,7 @@ int HomeCtl::meanwhile()
    dispatchDeconz();
    dispatchFreeAtHome();
    zigbeeService();
+   dnsmasqService();
    performLightRules();
    homeMaticCheckRequests();
    performMqttRequests();
@@ -2060,6 +2081,7 @@ int HomeCtl::loop()
          performData(0L);
          haspPublishAllValues();   // openHASP panel: publish changed values (no-op without configured pages)
          gpsTourCheckPause(time(0));
+         dnsmasqTrackLeases();
 
          {
             LogDuration ld("updateScriptSensors", eloLoopTimings);

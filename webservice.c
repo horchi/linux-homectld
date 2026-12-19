@@ -62,6 +62,7 @@ const char* cWebService::events[] =
    "storehtmlwidgets",
    "mqttconverters",
    "zigbee",
+   "dnsmasq",
    "p4menu",
    "p4cmd",
    "p4raw",

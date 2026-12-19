@@ -108,7 +108,8 @@ function initLmc()
        .append(lmcButton('btnLmcStop', 'mdi-stop', 'Stop', '', function() { lmcAction('stop'); }))
        .append(lmcButton('btnLmcPlay', 'mdi-play', 'Play', 'lmcButtonMain', function() { lmcAction('play'); }))
        .append(lmcButton('btnLmcPause', 'mdi-pause', 'Pause', 'lmcButtonMain', function() { lmcAction('pause'); }))
-       .append(lmcButton('btnLmcNext', 'mdi-skip-next', 'Nächster Titel', '', function() { lmcAction('nextTrack'); }));
+       .append(lmcButton('btnLmcNext', 'mdi-skip-next', 'Nächster Titel', '', function() { lmcAction('nextTrack'); }))
+       .append(lmcButton('btnLmcFavorite', 'mdi-heart-outline', 'Als Favorit markieren', 'lmcButtonSmall', function() { lmcAction('favorite'); }));
 
    let options = $('<div></div>')
        .addClass('lmcOptions')
@@ -390,7 +391,24 @@ function updateButtons()
 
    $('#btnLmcRepeat').toggleClass('lmcActive', !!lmcData.state.plRepeat);
    $('#btnLmcShuffle').toggleClass('lmcActive', !!lmcData.state.plShuffle);
+
+   // the random mix (LMS plugin RandomPlay) refills only an unshuffled playlist
+
+   let randomMix = !!lmcData.state.plRandomMix;
+   $('#btnLmcShuffle').prop('disabled', randomMix)
+      .attr('title', randomMix ? 'Zufällige Reihenfolge (nicht während Zufallstitel)' : 'Zufällige Reihenfolge');
+   $('#btnLmcRandonTracks').toggleClass('lmcActive', randomMix);
    $('#btnLmcMute').toggleClass('lmcActive', !!lmcData.state.muted);
+
+   // Favorit (Plugin Favorites des LMS) - nur für Titel mit URL
+
+   let favorite = !!lmcData.state.favorite;
+   $('#btnLmcFavorite')
+      .toggleClass('lmcActive', favorite)
+      .toggleClass('mdi-heart', favorite)
+      .toggleClass('mdi-heart-outline', !favorite)
+      .prop('disabled', !lmcData.playlist || !lmcData.playlist.length)
+      .attr('title', favorite ? 'Aus den Favoriten entfernen' : 'Als Favorit markieren');
    $('#lmcContainer').toggleClass('lmcPaused', mode != 'play');
 }
 
@@ -403,12 +421,22 @@ const lmcSources = {
    'other'   : { 'icon' : 'mdi-web',          'name' : 'Sonstige' }
 };
 
+var lmcPlStartWith = -1;
+
 function updatePlaylist()
 {
+   // the list is built again on each update - keep the scroll positions of the list and,
+   //   on small screens, of the page (#container), else they jump to the top
+
+   let plScrollTop = $('#lmcPlaylist').scrollTop();
+   let pageScrollTop = $('#container').scrollTop();
+
    $('#lmcPlaylist').empty();
 
-   if (!lmcData.playlist || !lmcData.playlist.length)
+   if (!lmcData.playlist || !lmcData.playlist.length) {
+      lmcPlStartWith = -1;
       return;
+   }
 
    let startWith = lmcData.state.plIndex < 3 ? 0 : lmcData.state.plIndex-2;
    let visibleCount = parseInt($('#lmcPlaylist').innerHeight() / 60);
@@ -448,6 +476,14 @@ function updatePlaylist()
                  .append($('<span></span>')
                          .addClass(i != lmcData.state.plIndex ? '' : 'mdi ' + (lmcData.state.mode == 'play' ? 'mdi-volume-high' : 'mdi-pause')))
                  .append($('<span></span>')
+                         .addClass('mdi lmcPlFavorite ' + (lmcData.playlist[i].favorite ? 'mdi-heart lmcActive' : 'mdi-heart-outline'))
+                         .attr('title', lmcData.playlist[i].favorite ? 'Aus den Favoriten entfernen' : 'Als Favorit markieren')
+                         .click(function(event) {
+                            event.stopPropagation();
+                            let index = $(this).parent().attr('id').substring($(this).parent().attr('id').indexOf("_") + 1);
+                            socket.send({ 'event' : 'lmcaction', 'object' : { 'action' : 'favorite', 'id' : index } });
+                         }))
+                 .append($('<span></span>')
                          .addClass('mdi mdi-close lmcPlRemove')
                          .attr('title', 'Aus der Playlist entfernen')
                          .click(function(event) {
@@ -457,6 +493,14 @@ function updatePlaylist()
                          }))
                 );
    }
+
+   // a new start (other current track) shows the list from its beginning again
+
+   if (startWith == lmcPlStartWith)
+      $('#lmcPlaylist').scrollTop(plScrollTop);
+
+   lmcPlStartWith = startWith;
+   $('#container').scrollTop(pageScrollTop);
 }
 
 function clearProgressTrigger()
@@ -535,7 +579,16 @@ function lmcMenu(menuData, isBack)
               .append(lmcButton('', 'mdi-close', 'Menü schließen', 'lmcButtonSmall', function() { onMenu(); }))
               .append(lmcMenuStack.length ? lmcButton('', 'mdi-arrow-left', 'Zurück', 'lmcButtonSmall', function() { lmcMenuBack(); }) : null)
               .append($('<span></span>')
-                      .html(menu.title)));
+                      .addClass('lmcMenuTitleText')
+                      .html(menu.title))
+              .append(menu.collectionType ? lmcButton('', 'mdi-play', 'Alle abspielen', 'lmcButtonSmall', function() {
+                 lmcCollectionAction('playnow', menu.collectionType, menu.collectionId); }) : null)
+              .append(menu.collectionType ? lmcButton('', 'mdi-playlist-plus', 'Alle an die Warteliste anhängen', 'lmcButtonSmall', function() {
+                 lmcCollectionAction('append', menu.collectionType, menu.collectionId); }) : null));
+
+   // ganze Genres, Interpreten, Alben und Jahre lassen sich abspielen oder anhängen
+
+   let isCollection = ['genres', 'artists', 'albums', 'years'].includes(menu.type);
 
    for (let i = 0; i < menu.items.length; i++) {
       $('#lmcLeftColumnMenu')
@@ -550,6 +603,13 @@ function lmcMenu(menuData, isBack)
                          .addClass('lmcMenuName')
                          .html(menu.items[i].name.replace(/\n/g, '<br/>'))
                          )
+                 .append(!isCollection ? null : $('<span></span>')
+                         .addClass('mdi mdi-dots-vertical lmcMenuMore')
+                         .attr('title', 'Abspielen / Anhängen')
+                         .click({'menu' : menu, 'item' : menu.items[i] }, function(event) {
+                            event.stopPropagation();
+                            lmcContextMenu(event, event.data.menu, event.data.item, $(this).parent().data('id'));
+                         }))
                  .append($('<span></span>')
                          .addClass('mdi ' + (menu.items[i].contextMenu ? 'mdi-dots-vertical' : 'mdi-chevron-right') + ' lmcMenuArrow'))
                  .data('id', menu.items[i].id)
@@ -583,6 +643,16 @@ function lmcMenu(menuData, isBack)
 
    if (!isBack)
       $('#lmcLeftColumnMenu').scrollTop(0);
+}
+
+function lmcCollectionAction(what, type, id)
+{
+   socket.send({ 'event': 'lmcaction', 'object': {
+      'action': 'menuaction',
+      'what': what,
+      'type': type,
+      'id': id.toString()
+   }});
 }
 
 function lmcContextMenu(event, menu, item, id)

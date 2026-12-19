@@ -587,6 +587,7 @@ function initConfig(configdetails = null)
          multiselect: true});
       if ($(this).data('value').trim() != '')
          setAutoCompleteValues($(this), $(this).data('value').trim().split(','));
+      $(this).closest('.cfgItem').removeClass('cfgChanged');     // filling in the stored values is no change
    });
 
    $("#container").height($(window).height() - getTotalHeightOf('menu') - getTotalHeightOf('footer') - sab - 8);

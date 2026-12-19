@@ -556,7 +556,7 @@ int HomeCtl::initSensorByFact(const myString& type, uint address)
    if (!fact->getValue("PARAMETER")->isEmpty())
       sensors[type][address].parameter = fact->getStrValue("PARAMETER");
 
-   if (type == "GPIO" || isLight(type) || type == "SCN" || type == "HASP")
+   if (type == "GPIO" || isLight(type) || type == "SCN" || type == "HASP" || type == "PRES")
       sensors[type][address].kind = "status";
 
    if (type == "SCN")
@@ -1978,6 +1978,26 @@ static bool isP4MqttdType(const char* type)
 }
 
 //***************************************************************************
+// Is Valid Sensor Type
+//   1 to (size of the column TYPE) letters / digits - longer ones the database would truncate,
+//   other characters are not allowed in the statements (e.g. deleteValueFact())
+//***************************************************************************
+
+bool HomeCtl::isValidSensorType(const char* type)
+{
+   if (isEmpty(type) || strlen(type) > (size_t)tableValueFacts->getField("TYPE")->getSize())
+      return false;
+
+   for (const char* p = type; *p; p++)
+   {
+      if (!isalnum((unsigned char)*p))
+         return false;
+   }
+
+   return true;
+}
+
+//***************************************************************************
 // Add Value Fact
 //***************************************************************************
 
@@ -1986,6 +2006,13 @@ int HomeCtl::addValueFact(int addr, const char* type, int factor, const char* na
 
 {
    const char* title {!isEmpty(aTitle) ? aTitle : name};
+
+   if (!isValidSensorType(type))
+   {
+      tell(eloAlways, "Error: Invalid sensor type '%s' (1-%d letters/digits), value fact '%s' not added",
+           type ? type : "", tableValueFacts->getField("TYPE")->getSize(), name ? name : "");
+      return fail;
+   }
 
    // check / add to valueFacts
 
@@ -2037,10 +2064,11 @@ int HomeCtl::addValueFact(int addr, const char* type, int factor, const char* na
    if (isSingleLight(type))
       tableValueFacts->setValue("OPTIONS", options);
 
-   // the names of the deCONZ devices (renamed in Phoscon), of the weather sensors (delivered by the daemon)
+   // the names of the deCONZ devices (renamed in Phoscon), of the weather sensors (delivered by the daemon),
+   //  of the devices of dnsmasq (PRES)
    //  and of the sensors of the S 3200 (p4mqttd, e.g. 'Heizkreis 02 Pumpe') - the own title (usrtitle) stays
 
-   bool takeName {strncmp(type, "DZ", 2) == 0 || strncmp(type, "FH", 2) == 0 || strcmp(type, "WEA") == 0 || (isP4MqttdType(type) && !isEmpty(title))};
+   bool takeName {strncmp(type, "DZ", 2) == 0 || strncmp(type, "FH", 2) == 0 || strcmp(type, "WEA") == 0 || strcmp(type, "PRES") == 0 || (isP4MqttdType(type) && !isEmpty(title))};
 
    if (takeName)
    {

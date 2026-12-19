@@ -68,7 +68,7 @@ var sab = 0;             // env(safe-area-inset-bottom)
 var controlContainerCollapsed = false;
 var lastSetupPage = null;
 var lastSetupAction = null;
-var setupPages = ['setup', 'sensorsetup', 'userdetails', 'alerts', 'images', 'groups', 'syslog', 'system', 'commands', 'readme', 'hasp', 'homematic', 'htmlwidgets', 'mqttconverters', 'zigbee'];
+var setupPages = ['setup', 'sensorsetup', 'userdetails', 'alerts', 'images', 'groups', 'syslog', 'system', 'commands', 'readme', 'hasp', 'homematic', 'htmlwidgets', 'mqttconverters', 'zigbee', 'dnsmasq'];
 
 $('document').ready(function() {
    daemonState.state = -1;
@@ -1006,6 +1006,9 @@ function dispatchMessage(message)
    else if (event == "zigbee") {
       zigbeeReceived(jMessage.object);
    }
+   else if (event == "dnsmasq") {
+      dnsmasqReceived(jMessage.object);
+   }
    else if (event == "mqttconvtest") {
       mqttConvTestResult(jMessage.object);
    }
@@ -1543,6 +1546,10 @@ function prepareSetupMenu()
          addSetupMenuButton('Database', 'system', 'database', 'mdi-database');
          addSetupMenuButton('Commands', 'commands', null, 'mdi-console-line');
          addSetupMenuButton('Wifi', 'system', 'wifis', 'mdi-wifi');
+
+         if (config.dnsmasqAvailable == '1' && localStorage.getItem(storagePrefix + 'Rights') & 0x10)
+            addSetupMenuButton('dnsmasq', 'dnsmasq', null, 'mdi-ip-network-outline');
+
          addSetupMenuButton('System Services', 'system', 'system-services', 'mdi-cogs');
          addSetupMenuButton('README', 'readme', null, 'mdi-book-open-variant');
 
@@ -1620,6 +1627,7 @@ function mainMenuSel(what, action = null, recoverSetupPage = true)
 
    currentPage = what;
    storeSetupPage(currentPage, action);
+   stopChartRefresh();             // the chart page starts it again with its data (if the refresh is checked)
 
    if (currentPage != 'login')     // never come back to the login page after a reload
       localStorage.setItem(storagePrefix + 'startPage', currentPage);
@@ -1684,6 +1692,11 @@ function mainMenuSel(what, action = null, recoverSetupPage = true)
       zigbee = null;                  // 'wird geladen ...' until the daemon sends the devices (event 'zigbee')
       initZigbeePage();
       event = "zigbee";
+   }
+   else if (currentPage == "dnsmasq") {
+      dnsmasq = null;                 // 'wird geladen ...' until the daemon sends the devices (event 'dnsmasq')
+      initDnsmasqPage();
+      event = "dnsmasq";
    }
    else if (currentPage == "syslog") {
       updateSyslog();
@@ -3447,8 +3460,31 @@ function alterColor(rgb, type, percent)
    return 'rgb(' + red + ', ' + green + ', ' + blue + ')';
 }
 
-function confirmDialog(onConfirm, message, okBtn = 'Continue', cancelBtn = 'Cancel', input = null)
+function confirmDialog(onConfirm, message, okBtn = 'Continue', cancelBtn = 'Cancel', input = null, okDefault = false)
 {
+   // the last button is the default one (ENTER, set at the start of main.js), okDefault: the okBtn
+
+   let buttons = [
+      { text: okBtn,
+        click: function() {
+           let value = $('#confirmInputValue').val();
+           $(this).dialog('close');
+           if (onConfirm) {
+              if (!input)
+                 onConfirm();
+              else
+                 onConfirm(value);
+           }
+        }
+      },
+      { text: cancelBtn,
+        click: function() { $(this).dialog('close'); }
+      }
+   ];
+
+   if (okDefault)
+      buttons.reverse();
+
    var form = '<div>';
 
    if (!input) {
@@ -3469,19 +3505,7 @@ function confirmDialog(onConfirm, message, okBtn = 'Continue', cancelBtn = 'Canc
       width : "auto",
       modal: true,
       title: "CONFIRM",
-      buttons: {
-         [okBtn]: function() {
-            let value = $('#confirmInputValue').val();
-            $(this).dialog('close');
-            if (onConfirm) {
-               if (!input)
-                  onConfirm();
-               else
-                  onConfirm(value);
-            }
-         },
-         [cancelBtn]: function() { $(this).dialog('close'); }
-      },
+      buttons: buttons,
       close: function() { $(this).dialog('destroy').remove(); }
    });
 }

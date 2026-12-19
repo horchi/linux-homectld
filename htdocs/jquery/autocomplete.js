@@ -66,6 +66,7 @@
                      var prev = self.element.prev();
                      delete self.selectedItems[prev.text()];
                      prev.remove();
+                     self.element.trigger('change');     // e.g. marks the item of the setup page as changed
                   }
                },
                // TODO: Implement outline of container
@@ -88,6 +89,7 @@
                            var item = $(this).parent();
                            delete self.selectedItems[item.text()];
                            item.remove();
+                           self.element.trigger('change');     // e.g. marks the item of the setup page as changed
                         })
                   )
                   .insertBefore(self.element);

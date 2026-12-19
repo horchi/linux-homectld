@@ -38,6 +38,48 @@ it is used to route SatIp broadcat signals from the Minisatip service which I'm 
 if you call 'make install' of the homectld AFTER the install of dnsmasq the setup (/etc/dnsmasq*) will prepared automatically,
 just adjust your inrternal internal subnet by setting ```SUBNET = SUBNET = 192.168.220``` in Make.user (to your subnet)
 
+The page *Setup -> dnsmasq* (admin only, offered if a `dhcp-range` is configured in `/etc/dnsmasq.conf` or
+`/etc/dnsmasq.d/`) shows the devices of the DHCP server:
+
+- the devices with a fixed address (`dhcp-host`) and all others which got an address of the dynamic range,
+  with name, aliases (`cname`), IP, MAC, end of the lease and the usage of the dynamic range
+- *online*: all fixed addresses and the dynamic range are checked once a minute (ping and ARP table) and when the
+  page is opened (result after 10 seconds). A device which doesn't answer may sleep, e.g. a phone. *belegt von* shows that another
+  device answers at the fixed address. The dot is green for online, blue for a lease without an answer
+- *Zuletzt gesehen* is the last answer or the last renewal of the lease. dnsmasq forgets expired leases, therefore
+  homectld stores it (table `dnsmasqhosts`), the recording starts with the first start of this version.
+  Devices not seen for more than 14 days are found by the filter *Lange nicht gesehen*
+- devices with an address configured by themselves don't ask the DHCP server, they are only seen by the check of
+  their fixed entry or of the dynamic range
+- the pin gives a dynamic device a fixed address outside of the dynamic range, with a name and optional aliases. It adds the
+  `dhcp-host` line (and a `cname` line) to the files with the other ones, by default `30-fixed.conf` and `40-alias.conf`
+- the pencil changes name, IP and aliases of a device with a fixed address. Its line is changed at its place, further
+  fields and comments are kept. The button beside the IP offers the free addresses
+  outside of the dynamic range, limited to *Setup -> Daemon -> dnsmasq: Bereich feste Adressen* (e.g.
+  `192.168.1.100-192.168.1.199`) if set. A new address must be a free one of the network of the DHCP server, the device takes it
+  with the next renewal of its lease or when it connects again
+- the lock blocks a device: dnsmasq ignores its requests (`ignore`), it stays in the list as *gesperrt* with its name
+  and can be released there. A fixed address, the name and the aliases are kept for the release. This is no protection of the
+  network: the device keeps its address until the lease expires and it can use an address configured by itself
+- deleting a device with a fixed address removes its `dhcp-host` line and the `cname` lines of its aliases (the previous file is kept as `<file>~`),
+  dnsmasq is restarted 5 seconds after the last change. Entries of `/etc/hosts` are not touched. A device with a
+  dynamic address can be deleted when it is offline, its lease is released. It comes back if it asks for an address again
+
+### Presence
+
+Each device with a fixed address and a name is offered as sensor of the type `PRES` (*Anwesenheit*), e.g. the phones of
+the residents. They are created inactive, activate the needed ones in the IO setup and give them a title there.
+*Setup -> Daemon -> Anwesenheit: Geräte* limits them by a regular expression on the name (case insensitive, empty: all),
+e.g. `^iphone-|^ipad-`. Sensors created before are kept, they are no longer updated.
+
+- the state is updated once a minute, *da* if the device was seen within the last 15 minutes (*Setup -> Daemon ->
+  Anwesenheit: abwesend nach*). A sleeping phone doesn't answer each check, a short time reports it as absent in between
+- *weg seit* is the time the device was seen last
+- the HTML widget template *Anwesenheit* shows up to 8 persons, its parameters are the sensors (`p1` ... `p8`) and
+  optional names (`n1` ... `n8`, default is the title of the sensor). Persons without a sensor are hidden
+- the sensors can be used like all others, e.g. in LUA scripts, scenes or as a symbol widget
+- an iPhone needs a fixed MAC for this WLAN: *Settings -> WLAN -> (i) -> Private Wi-Fi Address* must not be *Rotating*
+
 ## Time synchronization
 
 Falls es Aufgrund der Art der Netzwerk/Internet Anbindung mit dem systemd-timesyncd

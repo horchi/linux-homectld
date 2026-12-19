@@ -85,7 +85,7 @@ function drawCharts(dataObject)
          '      <label class="chartField"><span>Start</span><input class="chartInput" type="date" onchange="chartSelect(\'setstart\')" id="chartStart" min="2020-01-01"></input></label>' +
          '      <label class="chartField"><span>Tage</span><input class="chartInput chartInputRange" onchange="chartSelect(\'range\')" id="chartRange" type="number" step="0.25" min="0.25" value="' + theChartRange + '"></input></label>' +
          '    </div>' +
-         '    <div class="chartRefresh"><input id="refresh" type="checkbox" onclick="setRefreshTimer()"/><label for="refresh">Refresh</label></div>' +
+         '    <div class="chartRefresh"><input id="refresh" type="checkbox" onclick="toggleChartRefresh()"/><label for="refresh">Refresh</label></div>' +
          '  </div>' +
          '</div>' +
          '<div class="chartSelectors">' +
@@ -723,12 +723,37 @@ function getSensors()
 
 var refreshTimer = null;
 
-function setRefreshTimer()
+// switched on: refresh at once, the next one is started by the answer (drawCharts() -> setRefreshTimer())
+
+function toggleChartRefresh()
+{
+   stopChartRefresh();
+
+   if ($('#refresh').is(":checked"))
+      refresh();
+}
+
+// also on leaving the page (mainMenuSel())
+
+function stopChartRefresh()
 {
    if (refreshTimer)
       clearTimeout(refreshTimer);
 
    refreshTimer = null;
+}
+
+// the refresh ends (e.g. A/B comparison): timer stopped and checkbox off
+
+function chartRefreshOff()
+{
+   stopChartRefresh();
+   $('#refresh').prop('checked', false);
+}
+
+function setRefreshTimer()
+{
+   stopChartRefresh();
 
    if ($('#refresh').is(":checked")) {
       refreshTimer = setTimeout(function() {
@@ -740,8 +765,10 @@ function setRefreshTimer()
 
 function refresh()
 {
-   if (abState.active || abState.pending)    // A/B-Vergleich / Trigger-Suche, der Timer endet hier
+   if (abState.active || abState.pending) {  // A/B-Vergleich / Trigger-Suche, der Refresh endet hier
+      chartRefreshOff();
       return;
+   }
 
    if (currentRequest) {
       console.log("do refresh", JSON.stringify(currentRequest, undefined, 4));
@@ -1090,6 +1117,8 @@ var abSearch = {
 
 function abRequest(what, startMs, durationMin, keys)
 {
+   chartRefreshOff();                     // A/B-Vergleich / Trigger-Suche beendet den Refresh
+
    abState.pending = what;
    abState.reqKeys = keys;
 
@@ -1460,9 +1489,6 @@ function openCompareABDialog()
             abState.durationMin = duration;
             abState.keys = keys;
             abState.series = { A: {}, B: {} };
-
-            if (refreshTimer)
-               clearTimeout(refreshTimer);
 
             abRequest('A', startA, duration, keys);
          }

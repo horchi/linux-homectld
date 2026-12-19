@@ -604,6 +604,39 @@ class HomeCtl : public cWebInterface, public Service
       std::map<std::string,MqttSeenTopic> mqttSeenTopics;      // topics received by dispatchOther()
       int storeHtmlWidget(json_t* obj, std::string& error);
 
+      // devices of the DHCP server dnsmasq (dnsmasq.c, setup page 'dnsmasq')
+
+      static bool dnsmasqAvailable();
+      int performDnsmasq(json_t* obj, long client);
+      int dnsmasq2Json(json_t* obj);
+      int dnsmasqTrackLeases(bool force = false);  // stores when the devices were seen
+      int dnsmasqDelete(json_t* obj, std::string& error);
+      int dnsmasqFix(json_t* obj, std::string& error);
+      int dnsmasqEdit(json_t* obj, std::string& error);
+      int dnsmasqBlock(json_t* obj, std::string& error);
+      int dnsmasqStoreSeen(const std::string& mac, const std::string& ip, const std::string& name, time_t at);
+      int dnsmasqAliveCheck();                     // pings the addresses once a minute
+      int dnsmasqPush();
+      int presenceUpdate();                        // the sensors 'PRES' of the devices with a fixed address
+      int dnsmasqService();                        // alive check, the delayed restart of dnsmasq
+
+      struct DnsmasqAliveCheck
+      {
+         ~DnsmasqAliveCheck() { if (fd >= 0) ::close(fd); }
+
+         int fd {na};                              // open while the check is running
+         time_t nextAt {0};
+         time_t endsAt {0};
+         std::vector<uint32_t> addresses;          // host byte order
+         size_t sent {0};
+         std::set<uint32_t> replies;
+      };
+
+      DnsmasqAliveCheck dnsmasqCheck;
+      std::map<std::string,std::string> dnsmasqAlive;   // IP -> MAC, result of the last check
+      static constexpr int dnsmasqRestartDelay {5};   // [s]
+      time_t dnsmasqRestartAt {0};
+
       // Zigbee / deCONZ: pairing, renaming, removing of devices (zigbee.c, setup page 'Zigbee')
 
       int performZigbee(json_t* obj, long client);
@@ -627,6 +660,7 @@ class HomeCtl : public cWebInterface, public Service
       int performSchema(json_t* oObject, long client);
       int storeSchema(json_t* oObject, long client);
       int deleteValueFact(const char* type, long address, bool withData = false);
+      bool isValidSensorType(const char* type);
       int storeSensorSetup(json_t* oObject, long client);
       int checkLuaScript(json_t* obj, long client);
       int gpsLive(json_t* obj, long client);
@@ -659,7 +693,7 @@ class HomeCtl : public cWebInterface, public Service
 
       int valueTypes2Json(json_t* obj);
       int valueFacts2Json(json_t* obj, bool filterActive);
-      int dashboards2Json(json_t* obj);
+      int dashboards2Json(json_t* obj, long client);
       int loadDefaultDashboards();
       int importHtmlWidgetTemplates();
       int htmlWidgetDefaultsToWidgets(long snippetId, json_t* jOld, json_t* jNew);
@@ -1126,6 +1160,7 @@ class HomeCtl : public cWebInterface, public Service
       int lmcPlayers2Json(json_t* obj);
       int lmcPlaylist2Json(json_t* obj);
       static int lmcMainMenu2Json(json_t* obj);
+      static std::string lmcCollectionFilter(const std::string& type, const std::string& id);
 
       int toggleIo(uint addr, const char* type, int state = na, int bri = na, int transitiontime = na);
       int toggleColor(uint addr, const char* type, int color, int sat, int bri);
@@ -1178,6 +1213,7 @@ class HomeCtl : public cWebInterface, public Service
       cDbTable* tableGpsTours {};
       cDbTable* tableGpsTourEvents {};
       cDbTable* tableGpsTrips {};
+      cDbTable* tableDnsmasqHosts {};
       cDbTable* tableActivities {};
       cDbTable* tableActivityTracks {};
       cDbTable* tableSchemaConf {};
@@ -1218,6 +1254,7 @@ class HomeCtl : public cWebInterface, public Service
       cDbStatement* selectGpsFuelEvents {};
       cDbStatement* selectGpsStandaloneEvents {};
       cDbStatement* selectGpsTrips {};
+      cDbStatement* selectDnsmasqHosts {};
       cDbStatement* selectGpsTourSamples {};
       cDbStatement* selectActivities {};
       cDbStatement* selectActivityTrackIds {};
@@ -1483,6 +1520,9 @@ class HomeCtl : public cWebInterface, public Service
       };
 
       GpsTrip gpsTrip;
+      int presenceTimeout {15};          // [min] a device not seen for this time is absent (sensors PRES)
+      std::string dnsmasqFixedRange;     // <from>-<to>, the free addresses offered for fixed ones, empty: the whole network
+      std::string presenceDevices;       // regular expression on the name of the devices offered as sensor PRES, empty: all
       int gpsTourMinDistance {25};       // [m] record a point if moved at least this distance
       int gpsTourPauseAfter {5};         // [min] pause the tour after this time without movement
       int gpsTourPauseRadius {200};      // [m] movement for the pause: the position left this radius (the GPS drifts at standstill)

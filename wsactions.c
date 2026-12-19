@@ -99,6 +99,7 @@ int HomeCtl::dispatchClientRequest()
             case evStoreHtmlWidgets:    status = storeHtmlWidgets(oObject, client);      break;
             case evMqttConverters:      status = performMqttConverters(oObject, client); break;
             case evZigbee:              status = performZigbee(oObject, client);         break;
+            case evDnsmasq:             status = performDnsmasq(oObject, client);        break;
             case evP4Menu:              status = performP4Menu(oObject, client);         break;
             case evP4Cmd:               status = performP4Cmd(oObject, client);          break;
             case evP4Raw:               status = performP4Raw(oObject, client);          break;
@@ -175,6 +176,7 @@ bool HomeCtl::checkRights(long client, Event event, json_t* oObject)
       case evStoreHtmlWidgets:    return rights & urAdmin;     // the snippets run in the WEBIF of all users
       case evMqttConverters:      return rights & urAdmin;     // the scripts run as root
       case evZigbee:              return rights & urAdmin;     // pairing / removing of the deCONZ devices
+      case evDnsmasq:             return rights & urAdmin;     // the devices of the DHCP server
       case evP4Menu:              return rights & urView;      // the service menu of the S 3200
       case evP4Pellets:           return rights & urControl;   // the pellet deliveries of the S 3200 (like the p4d)
       case evP4PelletsAdd:        return rights & urFullControl;
@@ -326,7 +328,7 @@ int HomeCtl::performLogin(json_t* oObject)
    pushOutMessage(oJson, "valuefacts", client);
 
    oJson = json_object();
-   dashboards2Json(oJson);
+   dashboards2Json(oJson, client);
    pushOutMessage(oJson, "dashboards", client);
 
    oJson = json_object();
@@ -1896,10 +1898,20 @@ int HomeCtl::storeSensorSetup(json_t* obj, long client)
    myString type {getStringFromJson(obj, "type", "")};
    std::string action {getStringFromJson(obj, "action", "")};
 
+   bool typeRemoved {false};   // the last sensor of the type deleted -> its category (button) is gone
+
    if (action == "delete")
    {
       long address {getLongFromJson(obj, "address", na)};
       status = deleteValueFact(type.c_str(), address, getBoolFromJson(obj, "withData", false));
+
+      if (status == success)
+      {
+         tableValueFacts->clear();
+         tableValueFacts->setValue("TYPE", type.c_str());
+         typeRemoved = !selectValueFactsByType->find();
+         selectValueFactsByType->freeResult();
+      }
    }
    else if (type == "AI" || type.starts_with("ADS"))
       status = storeAiSettings(obj, client);
@@ -1924,7 +1936,14 @@ int HomeCtl::storeSensorSetup(json_t* obj, long client)
 
    if (status == success)
    {
-      // update web clients
+      // update web clients, the types first (the IO setup builds its categories from them)
+
+      if (typeRemoved)
+      {
+         json_t* oJson {json_array()};
+         valueTypes2Json(oJson);
+         pushOutMessage(oJson, "valuetypes");
+      }
 
       json_t* oJson {json_object()};
       valueFacts2Json(oJson, false);
@@ -1947,13 +1966,10 @@ int HomeCtl::storeSensorSetup(json_t* obj, long client)
 
 int HomeCtl::deleteValueFact(const char* type, long address, bool withData)
 {
-   for (const char* p = type; *p; p++)
+   if (!isValidSensorType(type))
    {
-      if (!isalnum((unsigned char)*p))
-      {
-         tell(eloAlways, "Error: Invalid sensor type '%s', not deleted", type);
-         return fail;
-      }
+      tell(eloAlways, "Error: Invalid sensor type '%s', not deleted", type);
+      return fail;
    }
 
    tell(eloAlways, "DELETE: type = '%s' and address = %ld%s", type, address, withData ? " with its data" : "");
@@ -2153,7 +2169,7 @@ int HomeCtl::storeDashboards(json_t* obj, long client)
       tableDashboardWidgets->insert();
 
       json_t* oJson {json_object()};
-      dashboards2Json(oJson);
+      dashboards2Json(oJson, client);
       pushOutMessage(oJson, "dashboards", client);
    }
    else
@@ -2462,7 +2478,7 @@ int HomeCtl::performForceRefresh(json_t* obj, long client)
    if (action == "dashboards")
    {
       json_t* oJson {json_object()};
-      dashboards2Json(oJson);
+      dashboards2Json(oJson, client);
       pushOutMessage(oJson, "dashboards", client);
       performData(client, "init");
    }
@@ -2732,6 +2748,10 @@ int HomeCtl::config2Json(json_t* obj)
    // not a config item - the setup page 'Zigbee' is offered with the make switch DECONZ
 
    json_object_set_new(obj, "deconzAvailable", json_string(deconzAvailable ? "1" : "0"));
+
+   // not a config item - the setup page 'dnsmasq' is offered if its DHCP server is configured
+
+   json_object_set_new(obj, "dnsmasqAvailable", json_string(dnsmasqAvailable() ? "1" : "0"));
 
    return done;
 }
@@ -3373,12 +3393,28 @@ int HomeCtl::valueFacts2Json(json_t* obj, bool filterActive)
 // Dashboards 2 Json
 //***************************************************************************
 
-int HomeCtl::dashboards2Json(json_t* obj)
+int HomeCtl::dashboards2Json(json_t* obj, long client)
 {
+   // only the dashboards the user has the right for (option 'rights', default urView)
+
+   uint rights {urNone};
+
+   if (auto it {wsClients.find((void*)client)}; it != wsClients.end())
+      rights = it->second.rights;
+
    tableDashboards->clear();
 
    for (bool f = selectDashboards->find(); f; f = selectDashboards->fetch())
    {
+      json_t* oOpts {!tableDashboards->getValue("OPTS")->isEmpty() ? jsonLoad(tableDashboards->getStrValue("OPTS")) : nullptr};
+      uint required {(uint)getIntFromJson(oOpts, "rights", urView)};
+
+      if (!(rights & (required ? required : (uint)urView)))
+      {
+         json_decref(oOpts);
+         continue;
+      }
+
       json_t* oDashboard {json_object()};
       char* tmp {};
 
@@ -3390,11 +3426,8 @@ int HomeCtl::dashboards2Json(json_t* obj)
       json_object_set_new(oDashboard, "order", json_integer(tableDashboards->getIntValue("ORDER")));
       json_object_set_new(oDashboard, "group", json_integer(tableDashboards->getIntValue("GROUP")));
 
-      if (!tableDashboards->getValue("OPTS")->isEmpty())
-      {
-         json_t* oOpts = jsonLoad(tableDashboards->getStrValue("OPTS"));
+      if (oOpts)
          json_object_set_new(oDashboard, "options", oOpts);
-      }
 
       json_t* oWidgets {json_object()};
       json_object_set_new(oDashboard, "widgets", oWidgets);
@@ -3758,6 +3791,13 @@ int HomeCtl::sensor2Json(json_t* obj, const char* type, uint address)
       ; // valid ist bereits korrekt gesetzt
    else if (strcmp(type, "SUN") == 0)
       sun2Json(obj);   // updated only once a day
+   else if (strcmp(type, "PRES") == 0)
+   {
+      timeout = 5*tmeSecondsPerMinute;   // updated once a minute by the alive check (presenceUpdate())
+
+      if (sensors[type][address].last() < time(0) - timeout)
+         sensors[type][address].invalidate();
+   }
    else if (isBlind(type))
       ;
    else if (strncmp(type, "FH", 2) == 0)

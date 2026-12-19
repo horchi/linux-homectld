@@ -64,6 +64,7 @@ class cWebService
          evStoreHtmlWidgets,
          evMqttConverters,
          evZigbee,
+         evDnsmasq,
          evP4Menu,
          evP4Cmd,
          evP4Raw,

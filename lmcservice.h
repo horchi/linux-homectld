@@ -28,6 +28,8 @@ struct PlayerState
       int plCount {0};
       int plShuffle {0};
       int plRepeat {0};
+      bool favorite {false};         // the current track is a favorite of the LMS (plugin Favorites)
+      std::string plRandomMix;       // type of the running random mix (plugin RandomPlay, e.g. 'track'), empty if none
 };
 
 struct TrackInfo
@@ -52,6 +54,7 @@ struct TrackInfo
       int index {0};             // index in current playlist
       int id {0};                // track ID
       int duration {0};
+      bool favorite {false};     // a favorite of the LMS (plugin Favorites)
 };
 
 #define SQUEEZEBOX_CURRENT_TRACK    "squeezebox_current_track-v1.0"

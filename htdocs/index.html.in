@@ -102,6 +102,7 @@
     <script type="text/javascript" src="htmlwidgets.js"></script>
     <script type="text/javascript" src="mqttconv.js"></script>
     <script type="text/javascript" src="zigbee.js"></script>
+    <script type="text/javascript" src="dnsmasq.js"></script>
     <script type="text/javascript" src="p4/page.js"></script>
     <script type="text/javascript" src="p4/menu.js"></script>
     <script type="text/javascript" src="p4/errors.js"></script>

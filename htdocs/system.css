@@ -1,6 +1,6 @@
 /*
  *  system.css - the setup pages 'Database' and 'System Services' (main.js, showDatabaseStatistic /
- *  showSystemServicesList), like the other setup pages, only the theme variables
+ *  showSystemServicesList), 'Wifi' and 'dnsmasq', like the other setup pages, only the theme variables
  */
 
 #controlContainer .sysControl {
@@ -60,6 +60,15 @@
    border-radius: 8px;
    background: var(--widgetBackground);
    border: 1px solid var(--neutral1);
+}
+
+.sysTile.sysTileAlert {
+   border-color: var(--red);
+}
+
+.sysTile.sysTileAlert .sysTileIcon {
+   color: white;
+   background: var(--red);
 }
 
 .sysTileIcon {
@@ -403,6 +412,55 @@ button.wifiBtn.wifiBtnSetup { background-color: var(--blue); }
 .wifiTable .iconButton {
    font-size: 22px;
    vertical-align: middle;
+}
+
+/* dnsmasq (dnsmasq.js) */
+
+.sysDot.dnsmasqLease {
+   background: var(--blue);
+}
+
+.sysServices tr.sysOff .sysSub.dnsmasqConflict,
+.sysServices .sysSub.dnsmasqConflict {
+   color: var(--red);
+   opacity: 1;
+}
+
+.sysServices thead td.dnsmasqActionsCol {
+   width: 115px;
+}
+
+
+/* the dialog for a fixed address */
+
+.dialog-content .dnsmasqInput {
+   width: 100%;
+   box-sizing: border-box;
+}
+
+.dialog-content .dnsmasqIpRow {
+   display: flex;
+   align-items: center;
+   gap: 6px;
+}
+
+.dialog-content .dnsmasqHint {
+   max-width: 340px;
+   margin-top: 10px;
+   font-size: 12px;
+}
+
+.dialog-content .dnsmasqConflict {
+   max-width: 340px;
+   min-height: 18px;
+   margin-top: 8px;
+   color: var(--red);
+}
+
+.dnsmasqIp,
+.dnsmasqSeen {
+   white-space: nowrap;
+   font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 700px) {

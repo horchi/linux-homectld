@@ -34,7 +34,7 @@ int SysCtl::init()
 int SysCtl::exit()
 {
    if (bus)
-      sd_bus_unref(bus);
+      sd_bus_flush_close_unref(bus);
 
    bus = nullptr;
 
@@ -285,6 +285,8 @@ int SysCtl::unitAction(const char* command, const char* unit)
    }
 
    tell(eloAlways, "Performed '%s' for '%s' [%s]", command, unit, path);
+   sd_bus_message_unref(message);     // after the use of 'path', it belongs to the message
+   sd_bus_error_free(&error);
 
    return success;
 }
@@ -330,6 +332,8 @@ int SysCtl::loadUnit(const char* unit, std::string& unitPath)
    }
 
    unitPath = path;
+   sd_bus_message_unref(message);    // it holds a reference to the bus, the connection would never be closed
+   sd_bus_error_free(&error);
 
    return success;
 }

@@ -45,6 +45,7 @@
     { "type": "^P4.*",        "title": "P4 Daemon",             "symbol": "mdi:mdi-fire" },
     { "type": "^WEA",         "title": "Wetter",                "symbol": "mdi:mdi-weather-partly-cloudy" },
     { "type": "^SUN",         "title": "Sonne",                 "symbol": "mdi:mdi-white-balance-sunny" },
+    { "type": "^PRES$",       "title": "Anwesenheit",           "symbol": "mdi:mdi-home-account" },
     { "type": "^HASP$",       "title": "HASP Panel",            "symbol": "mdi:mdi-tablet-dashboard" },
     { "type": "^DHT",         "title": "Wetter",                "symbol": "mdi:mdi-weather-partly-cloudy" },
     { "type": "^CV",          "title": "Calculated Values",     "symbol": "mdi:mdi-calculator-variant-outline" },
@@ -134,10 +135,12 @@
     { "type": "CV",     "unit": "*",    "widgettype": "Symbol",      "showpeak": true },
     { "type": "SCN",    "unit": "*",    "widgettype": "Symbol",      "showpeak": true },
     { "type": "HASP",   "unit": "*",    "widgettype": "Symbol" },
+    { "type": "PRES",   "unit": "*",    "widgettype": "Symbol" },
     { "type": "TPMS",   "unit": "*",    "widgettype": "Value" }
   ],
 
   "symbols": [
+    { "type": ["PRES"],                  "on": "mdi:mdi-home-account",    "off": "mdi:mdi-account-off-outline" },
     { "title": ["Pump"],                 "on": "img/icon/pump-on.gif",    "off": "img/icon/pump-off.png" },
     { "title": ["Steckdose", "Plug"],               "symbol": "mdi:mdi-power-socket-de" },
     { "title": ["UV-C", "UVC"],          "on": "img/icon/uvc-on.png",     "off": "img/icon/uvc-off.png" },

@@ -4015,12 +4015,16 @@ table.tableMultiCol td
     display: flex;
     justify-content: center;
     align-items: center;
+    container-type: size;
 }
+
+/* größtes Quadrat der Fläche, unabhängig von der Pixelgröße des Bildes
+   (Radio/Spotify Artwork ist oft nur 300px groß) */
 
 .lmcCover > img
 {
-    max-width: 100%;
-    max-height: 100%;
+    width: min(100cqw, 100cqh);
+    height: min(100cqw, 100cqh);
     aspect-ratio: 1;
     object-fit: cover;
     border-radius: 12px;
@@ -4200,6 +4204,14 @@ table.tableMultiCol td
     display: none;
 }
 
+.lmcButton:disabled,
+.lmcButton:disabled:hover
+{
+    opacity: .35;
+    cursor: default;
+    background-color: transparent;
+}
+
 .lmcButtonMain
 {
     width: 68px;
@@ -4221,9 +4233,22 @@ table.tableMultiCol td
     font-size: 22px;
 }
 
-.lmcButton.lmcActive
+.lmcButton.lmcActive,
+.lmcButton.lmcActive:hover
 {
     color: var(--lmcAcc);
+    background-color: color-mix(in srgb, var(--lmcAcc) 22%, transparent);
+    box-shadow: inset 0 0 0 2px var(--lmcAcc);
+}
+
+/* Favorit: rotes Herz */
+
+#btnLmcFavorite.lmcActive,
+#btnLmcFavorite.lmcActive:hover
+{
+    color: var(--red);
+    background-color: color-mix(in srgb, var(--red) 22%, transparent);
+    box-shadow: inset 0 0 0 2px var(--red);
 }
 
 .lmcVolumeValue
@@ -4361,6 +4386,25 @@ table.tableMultiCol td
     font-size: 24px;
 }
 
+.lmcPlItem > span.lmcPlFavorite
+{
+    flex: 0 0 auto;
+    font-size: 20px;
+    padding: 4px;
+    color: var(--neutral4);
+    border-radius: 6px;
+}
+
+.lmcPlItem > span.lmcPlFavorite:hover
+{
+    background-color: var(--neutral2);
+}
+
+.lmcPlItem > span.lmcPlFavorite.lmcActive
+{
+    color: var(--red);
+}
+
 .lmcPlItem > span.lmcPlRemove
 {
     flex: 0 0 auto;
@@ -4446,6 +4490,29 @@ table.tableMultiCol td
     text-overflow: ellipsis;
 }
 
+.lmcMenuTitleText
+{
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.lmcMenu > div > span.lmcMenuMore
+{
+    height: auto;
+    padding: 6px;
+    font-size: 22px;
+    color: var(--neutral4);
+    border-radius: 6px;
+}
+
+.lmcMenu > div > span.lmcMenuMore:hover
+{
+    color: var(--lmcAcc);
+    background-color: var(--neutral2);
+}
+
 .lmcMenuArrow
 {
     color: var(--neutral4);
@@ -4491,6 +4558,42 @@ table.tableMultiCol td
     .lmcOptions            { justify-content: center; }
     .lmcPlayerGroup        { width: 100%; }
     .lmcPlayerSelect       { flex: 1 1 auto; min-width: 0; }
+}
+
+/* Handy quer (z.B. iPhone 13: 844 x 390): Titel und Bedienung links, Playlist rechts,
+   die rechte Spalte löst sich per 'display: contents' auf, damit die Bedienung in die linke Spalte kann */
+
+@media only screen and (max-width: 950px) and (max-height: 500px) and (orientation: landscape)
+{
+    .lmcContainer          { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+                             grid-template-rows: minmax(0, 1fr) auto; gap: 6px; padding: 4px;
+                             height: 100%; min-height: 0; }
+    .lmcRightColumn        { display: contents; }
+    .lmcLeftColumn         { grid-column: 1; grid-row: 1; height: auto; min-height: 0; overflow-y: auto; }
+    .lmcControl            { grid-column: 1; grid-row: 2; gap: 4px; padding: 6px; }
+    .lmcPlaylist           { grid-column: 2; grid-row: 1 / 3; overflow: auto; }
+    .lmcMenu               { max-height: none; }
+
+    .lmcNowPlaying         { flex-direction: row; align-items: center; gap: 10px; padding: 8px; height: auto; min-height: 100%; }
+    .lmcCover              { flex: 0 0 80px; width: 80px; height: 80px; min-height: 0; }
+    .lmcCover > img        { width: 80px; height: 80px; border-radius: 6px; box-shadow: none; }
+    .lmcCurrentTrack       { flex: 1 1 auto; width: auto; text-align: left; min-width: 0; }
+    .lmcCurrentTitle       { font-size: large; }
+    .lmcCurrentArtist      { font-size: medium; margin-top: 2px; }
+    .lmcCurrentLine        { font-size: small; margin-top: 2px; }
+    .lmcMeta               { justify-content: flex-start; margin-top: 4px; }
+    .lmcTrackProgress      { margin-top: 6px; }
+
+    .lmcTransport          { gap: 6px; }
+    .lmcButton             { width: 40px; height: 40px; font-size: 24px; }
+    .lmcButtonMain         { width: 48px; height: 48px; font-size: 30px; }
+    .lmcButtonSmall        { width: 34px; height: 34px; font-size: 20px; }
+    .lmcOptions            { gap: 4px; padding-top: 4px; }
+    .lmcPlayerSelect       { height: 30px; }
+
+    .lmcPlItem             { height: 50px; }
+    .lmcPlItem > span:nth-child(1),
+    .lmcPlItem > span > img { flex-basis: 42px; width: 42px; height: 42px; }
 }
 
 /* -------------- */

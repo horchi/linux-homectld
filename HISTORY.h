@@ -5,8 +5,8 @@
  *
  */
 
-#define _VERSION     "0.1.112"
-#define VERSION_DATE "19.12.2026"
+#define _VERSION     "0.1.113"
+#define VERSION_DATE "20.12.2026"
 
 #ifdef GIT_REV
 #  define VERSION _VERSION "-GIT" GIT_REV
@@ -16,6 +16,11 @@
 
 /*
  * ----------------------------------------
+
+2026-12-20: version 0.1.113
+    - bugfix: setup: placeholders in descriptions shown as &lt;...&gt;
+    - bugfix: home automation interface: empty messages with a single topic
+    - added:  documentation of the message formats of the home automation interface
 
 2026-12-19: version 0.1.112
     - added:  documentation of the MQTT interface for own sensors (doc/own-sensors.md)

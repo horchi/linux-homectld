@@ -84,17 +84,88 @@ Tour recording (`gpsTour...`), u-blox receiver (`gpsUblox...`) and dish alignmen
 ## Home Automation Interface
 
 homectld can publish the values of the sensors to MQTT for another home automation system (e.g. Home Assistant,
-openHAB, Node-RED). Requires the *MQTT Broker Url*.
+openHAB, ioBroker, Node-RED). Requires the *MQTT Broker Url*. Every sensor (all types) is published on each change of
+its value, a message contains only the changed sensor.
 
-- **MQTT Data Topic Name** (`mqttHaDataTopic`): the topic for the values, empty = off. The placeholders select the
-  kind of the interface:
-  - with `<NAME>` (e.g. `homectld2mqtt/<TYPE>/<NAME>/state`): one topic per sensor (retained), `<NAME>` is the name of
-    the sensor (umlauts replaced, spaces as `_`), `<TYPE>` is `light` or `sensor`
-  - with `<GROUP>`: one topic per group of the sensors, the values of the group as JSON
-  - without placeholder: one topic, all values as JSON grouped by the groups
-- **Config Topic** (`mqttHaHaveConfigTopic`): additionally send the discovery messages of Home Assistant
-  (`homeassistant/<sensor|light>/<instance>/<name>/config`, retained), Home Assistant then creates the entities by
-  itself; lights can be switched via `homectld2mqtt/light/<name>/set`. Only with one topic per sensor (`<NAME>`).
+- **MQTT Data Topic Name** (`mqttHaDataTopic`): the topic for the values, empty = off. The placeholders in the topic
+  select the kind of the interface, see below. A trailing `/` is ignored.
+- **Config Topic** (`mqttHaHaveConfigTopic`): only with one topic per sensor (`<NAME>`), see below.
+
+The placeholder `<NAME>` is replaced by the name of the sensor (column *Name* of *Setup -> IO Setup*, not the user
+title), umlauts are replaced (`ä` → `ae`, `ß` → `ss`, ...). `<GROUP>` is replaced by the name of the group (*Setup ->
+Groups*).
+
+### One topic per sensor (`<NAME>`)
+
+Example: `homectld2mqtt/<TYPE>/<NAME>/state`. Each sensor gets its own topic, the messages are *retained*. In the
+name spaces are replaced by `_`. `<TYPE>` is replaced by `light` for lights (single lights, no light groups) and by
+`sensor` for all others. The prefix (here `homectld2mqtt`) is free, e.g. `p4d2mqtt/sensor/<NAME>/state` works as well
+(without `<TYPE>` all sensors share the same path).
+
+The message contains only the value, no unit and no title:
+
+| Kind of the sensor | Message |
+|---|---|
+| value | `{"value": 63.5}` |
+| text | `{"value": "Heizen"}` |
+| status (on/off, e.g. lights, relays) | `{"state": "ON", "brightness": 255}` (`"OFF"` if off, `brightness` is always 255) |
+
+If unit or title are needed, use the config topic or one of the JSON variants below.
+
+**Config Topic**: additionally sends the discovery messages of Home Assistant (MQTT Discovery), Home Assistant then
+creates the entities by itself:
+
+- topic `homeassistant/<sensor|light>/<instance>/<NAME>/config` (retained), sent once per sensor after the start of
+  homectld
+- sensors: `state_topic`, `unit_of_measurement` (`°` is sent as `°C`, the units of state and text values are left
+  empty), `value_template` `{{ value_json.value }}`, `name` and `unique_id`
+- lights: `state_topic`, `command_topic` (`homectld2mqtt/light/<NAME>/set`, JSON schema), `name` and `unique_id`.
+  homectld subscribes the command topics, the commands are **not yet executed** (switching the lights from Home
+  Assistant doesn't work yet).
+
+### One topic per group (`<GROUP>`)
+
+Example: `homectld2mqtt/<GROUP>`. One topic for each group, the message (not retained) is a JSON object with the
+changed sensor, the key is the name of the sensor (spaces kept):
+
+```json
+{
+  "Vorlauf": {
+    "type": "W1",
+    "address": 3,
+    "unit": "°",
+    "title": "Vorlauf Heizung",
+    "kind": "value",
+    "value": 63.5
+  }
+}
+```
+
+The fields: `type` and `address` identify the sensor (column *ID* of *Setup -> IO Setup*), `unit` (the unit as configured,
+e.g. `°`), `title` (user title or title), `kind` (`value`, `status`, `text`, ...) and depending on the kind:
+
+| Kind | Fields |
+|---|---|
+| value | `value` (number) |
+| text | `text` (string) |
+| status | `state` (`true` / `false`) and `brightness` (the value, e.g. the brightness of a light) |
+
+`image` is added if an image is configured for the text of the sensor.
+
+### One topic for all (no placeholder)
+
+Example: `homectld2mqtt/all`. All sensors are published to this one topic (not retained), the changed sensor is
+nested in an object with the name of its group:
+
+```json
+{
+  "Heizung": {
+    "Vorlauf": { "type": "W1", "address": 3, "unit": "°", "title": "Vorlauf Heizung", "kind": "value", "value": 63.5 }
+  }
+}
+```
+
+The fields of the sensor are the same as with `<GROUP>`.
 
 ## HASP Panel
 

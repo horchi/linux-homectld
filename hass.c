@@ -26,7 +26,12 @@ int HomeCtl::mqttHaPublish(SensorData& sensor, bool forceConfig)
    if (mqttCheckConnection() != success)
       return fail;
 
-   if (mqttHaInterfaceStyle == misGroupedTopic)
+   if (mqttHaInterfaceStyle == misSingleTopic)
+   {
+      if (!oHaJson)
+         oHaJson = json_object();
+   }
+   else if (mqttHaInterfaceStyle == misGroupedTopic)
    {
       if (!groups[sensor.group].oHaJson)
          groups[sensor.group].oHaJson = json_object();

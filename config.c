@@ -90,12 +90,12 @@ std::list<HomeCtl::ConfigItemDef> HomeCtl::configuration
 
    // Home Automation MQTT interface
 
-   { "mqttHaDataTopic",           ctString,  "",  "N", false, "Home Automation Interface", "MQTT Data Topic Name", "&lt;NAME&gt; wird gegen den Messwertnamen und &lt;GROUP&gt; gegen den Namen der Gruppe ersetzt. Beispiel: p4d2mqtt/sensor/&lt;NAME&gt;/state", "doc/configuration.md#home-automation-interface" },
+   { "mqttHaDataTopic",           ctString,  "",  "N", false, "Home Automation Interface", "MQTT Data Topic Name", "<NAME> wird gegen den Messwertnamen und <GROUP> gegen den Namen der Gruppe ersetzt. Beispiel: homectld2mqtt/<TYPE>/<NAME>/state, Format der Nachrichten siehe Hilfe (?)", "doc/configuration.md#home-automation-interface" },
    { "mqttHaHaveConfigTopic",     ctBool,    "0", "N", false, "Home Automation Interface", "Config Topic", "Speziell für HomeAssistant", "doc/configuration.md#home-automation-interface" },
 
    // openHASP panel
 
-   { "haspMqttTopic",             ctString,  "hasp/plates", "N", false, "HASP Panel", "MQTT Basis-Topic des openHASP Panels", "Kommandos gehen an &lt;Topic&gt;/command/..., z.B. 'hasp/plates' (Gruppe) oder 'hasp/&lt;hostname&gt;'. Leer = Panel-Anbindung aus", "doc/hasp.md#prerequisites" },
+   { "haspMqttTopic",             ctString,  "hasp/plates", "N", false, "HASP Panel", "MQTT Basis-Topic des openHASP Panels", "Kommandos gehen an <Topic>/command/..., z.B. 'hasp/plates' (Gruppe) oder 'hasp/<hostname>'. Leer = Panel-Anbindung aus", "doc/hasp.md#prerequisites" },
    { "haspIdleShort",             ctInteger, "0", "N", false, "HASP Panel", "Leerlauf kurz [s]", "Nach dieser Zeit ohne Berührung dunkelt das Panel ab (Skript idle_short.cmd im Panel), 0 = aus. Wird mit den Seiten an das Panel gesendet (config/gui), beide Zeiten 0 = die Einstellung des Panels bleibt unverändert", "doc/hasp.md#pages-and-widgets" },
    { "haspFontCodepoints",        ctString,  "",             "N", true,  "HASP Panel", "", "" },   // MDI symbols of the last font upload (hint 'new symbols')
    { "haspIdleLong",              ctInteger, "0", "N", false, "HASP Panel", "Leerlauf lang [s]", "Nach dieser Zeit ohne Berührung schaltet das Panel das Display aus (Skript idle_long.cmd im Panel), 0 = aus", "doc/hasp.md#pages-and-widgets" },

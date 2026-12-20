@@ -1060,9 +1060,6 @@ int HomeCtl::storeSamples()
    tell(eloDebug, "Debug: Store samples ..");
    connection->startTransaction();
 
-   if (mqttHaInterfaceStyle == misSingleTopic)
-       oHaJson = json_object();
-
    for (auto& typeSensorsIt : sensors)                   // cppcheck-suppress constVariableReference ; sensor->markStored() modifies the sensor
    {
       for (auto& sensorIt : typeSensorsIt.second)        // cppcheck-suppress constVariableReference ; sensor->markStored() modifies the sensor

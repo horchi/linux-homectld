@@ -597,7 +597,30 @@ int HomeCtl::performLmcAction(json_t* oObject, long client)
             lmc->restQuery("playlistcontrol", {"cmd:add", par});
          }
          else
+         {
+            // a category of an app (like 'Tracks' of a SpotOn search) may contain nothing playable
+
+            auto playlistTracks = [&]() -> int {
+               if (lmc->restQuery("playlist", {"tracks", "?"}) != success)
+                  return na;
+               json_t* jResult {lmc->getRestResult()};
+               int count {jResult ? getIntByPath(jResult, "result/_tracks", na) : na};
+               json_decref(jResult);
+               return count;
+            };
+
+            int before {playlistTracks()};
             lmc->restQuery(type, {"playlist", "add", "menu:" + type, "item_id:" + id});
+            int after {playlistTracks()};
+
+            if (before != na && after != na)
+            {
+               if (after > before)
+                  replyResult(10, client, "%d Titel an die Warteliste angehängt", after - before);
+               else
+                  replyResult(10, client, "Nichts zum Anhängen gefunden");
+            }
+         }
       }
 
       return done;
@@ -605,6 +628,7 @@ int HomeCtl::performLmcAction(json_t* oObject, long client)
    else if (action == "menu")
    {
       constexpr int maxElements {50000};
+      constexpr int appPageSize {100};     // apps (SpotOn, ...) fetch their items online, page by page
       LmcCom::RangeList list;
       int total {0};
       std::string queryMenuString;
@@ -614,6 +638,7 @@ int HomeCtl::performLmcAction(json_t* oObject, long client)
       int status {success};
 
       std::string clickedText {getStringFromJson(oObject, "text", "")};
+      int offset {std::max(0, getIntFromJson(oObject, "offset", 0))};
       LmcCom::RangeQueryType queryMenu = (LmcCom::RangeQueryType)getIntFromJson(oObject, "typeid", na);
 
       tell(eloLmc, "[LMC] Menu got action '%s', actualMenu '%s', queryMenu '%s', command '%s', commandsp '%s', id '%s', clickedText '%s'",
@@ -699,6 +724,7 @@ int HomeCtl::performLmcAction(json_t* oObject, long client)
       {
          // old by hardcoded enum
 
+         offset = 0;
          tell(eloLmc, "[LMC] Menu query: action '%s', queryMenu '%s' with special '%s'", action.c_str(), LmcCom::toName(queryMenu), special.c_str());
          status = lmc->restQueryRange(LmcCom::toName(queryMenu), 0, maxElements, special.c_str(), &list, total, title, &filters);
       }
@@ -706,14 +732,15 @@ int HomeCtl::performLmcAction(json_t* oObject, long client)
       {
          // new by string
 
-         tell(eloLmc, "[LMC] Menu query: action '%s', queryMenuString '%s' with special '%s'", action.c_str(), queryMenuString.c_str(), special.c_str());
-         status = lmc->restQueryRange(queryMenuString, 0, maxElements, special.c_str(), &list, total, title, &filters);
+         tell(eloLmc, "[LMC] Menu query: action '%s', queryMenuString '%s' with special '%s', offset %d", action.c_str(), queryMenuString.c_str(), special.c_str(), offset);
+         status = lmc->restQueryRange(queryMenuString, offset, appPageSize, special.c_str(), &list, total, title, &filters);
       }
 
       json_t* oMenu {json_object()};
       json_t* oItems {json_array()};
       json_object_set_new(oMenu, "items", oItems);
       json_object_set_new(oMenu, "typeid", json_integer(queryMenu));
+      json_object_set_new(oMenu, "offset", json_integer(offset));
 
       if (queryMenu != LmcCom::rqtUnknown)
          json_object_set_new(oMenu, "type", json_string(LmcCom::toName(queryMenu)));
@@ -729,6 +756,7 @@ int HomeCtl::performLmcAction(json_t* oObject, long client)
       if (status == success)
       {
          json_object_set_new(oMenu, "title", json_string(title.c_str()));
+         json_object_set_new(oMenu, "total", json_integer(total));
 
          LmcCom::RangeList::iterator it;
 
@@ -761,7 +789,7 @@ int HomeCtl::performLmcAction(json_t* oObject, long client)
 
          pushOutMessage(oMenu, "lmcmenu", client);
 
-         if (total > maxElements)
+         if (queryMenu != LmcCom::rqtUnknown && total > maxElements)
             tell(eloAlways, "[LMC] Warning: %d more, only maxElements supported", total-maxElements);
       }
    }

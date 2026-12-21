@@ -261,16 +261,13 @@ function lmcSyncDialog()
 function lmcSavePlaylist()
 {
    if (!lmcData.playlist || !lmcData.playlist.length) {
-      alert('Die Playlist ist leer.');
+      showInfoDialog({ 'status': 10, 'message': 'Die Playlist ist leer' });
       return;
    }
 
-   let name = prompt('Playlist speichern unter:', '');
-
-   if (!name || !name.trim())
-      return;
-
-   socket.send({ 'event' : 'lmcaction', 'object' : { 'action' : 'savePlaylist', 'name' : name.trim() } });
+   inputDialog(function(name) {
+      socket.send({ 'event' : 'lmcaction', 'object' : { 'action' : 'savePlaylist', 'name' : name } });
+   }, 'Playlist speichern', 'Name der Playlist', '', 'Speichern');
 }
 
 function lmcAction(action)
@@ -562,6 +559,25 @@ function lmcMenuBack()
 
 function lmcMenu(menuData, isBack)
 {
+   // weitere Seite des aktuellen Menüs -> nur anhängen
+
+   if (menuData && menuData.offset > 0) {
+      lmcMenuLoading = 0;
+      let cur = lmcMenuCurrent;
+      if (cur && cur.request && cur.items.length == menuData.offset) {
+         cur.items = cur.items.concat(menuData.items);
+         cur.total = menuData.total;         // SpotOn kennt die Anzahl oft erst nach und nach
+         lmcMenuAppendItems(cur, menuData.items);
+      }
+      return;
+   }
+
+   if (menuData && !isBack) {
+      menuData.request = lmcMenuRequest;
+      lmcMenuRequest = null;
+      lmcMenuLoading = 0;
+   }
+
    let menu = menuData ? menuData : lmcData.menu;
 
    if (!menuData)
@@ -586,63 +602,120 @@ function lmcMenu(menuData, isBack)
               .append(menu.collectionType ? lmcButton('', 'mdi-playlist-plus', 'Alle an die Warteliste anhängen', 'lmcButtonSmall', function() {
                  lmcCollectionAction('append', menu.collectionType, menu.collectionId); }) : null));
 
-   // ganze Genres, Interpreten, Alben und Jahre lassen sich abspielen oder anhängen
+   lmcMenuAppendItems(menu, menu.items);
 
-   let isCollection = ['genres', 'artists', 'albums', 'years'].includes(menu.type);
-
-   for (let i = 0; i < menu.items.length; i++) {
-      $('#lmcLeftColumnMenu')
-         .append($('<div></div>')
-                 .append($('<span></span>')
-                         .append($('<img></img>')
-                                 .attr('src', menu.items[i].icon)))
-                 .append($('<span></span>')
-                         .html(menu.items[i].tracknum ? menu.items[i].tracknum + ' - ' : ''))
-                 .append($('<span></span>')
-                         .attr('title', menu.items[i].id)
-                         .addClass('lmcMenuName')
-                         .html(menu.items[i].name.replace(/\n/g, '<br/>'))
-                         )
-                 .append(!isCollection ? null : $('<span></span>')
-                         .addClass('mdi mdi-dots-vertical lmcMenuMore')
-                         .attr('title', 'Abspielen / Anhängen')
-                         .click({'menu' : menu, 'item' : menu.items[i] }, function(event) {
-                            event.stopPropagation();
-                            lmcContextMenu(event, event.data.menu, event.data.item, $(this).parent().data('id'));
-                         }))
-                 .append($('<span></span>')
-                         .addClass('mdi ' + (menu.items[i].contextMenu ? 'mdi-dots-vertical' : 'mdi-chevron-right') + ' lmcMenuArrow'))
-                 .data('id', menu.items[i].id)
-                 .click({'menu' : menu, 'item' : menu.items[i] }, function(event) {
-                    console.log("menu", event.data.menu.type, "clicked");
-                    if (event.data.item.contextMenu)
-                       return lmcContextMenu(event, event.data.menu, event.data.item, $(this).data('id'));
-
-                    // Suche eines App-Menüs (z.B. SpotOn)
-
-                    let search = '';
-
-                    if (event.data.item.type == 'search') {
-                       search = prompt(event.data.item.name, '');
-                       if (!search)
-                          return;
-                    }
-
-                    socket.send({ 'event' : 'lmcaction', 'object' : {
-                       'action' : 'menu',
-                       'text' : event.data.item.name,
-                       'cmd' : event.data.item.cmd,
-                       'cmdsp' : event.data.item.cmdsp,
-                       'search' : search,
-                       'typeid' : event.data.menu.typeid,
-                       'type' : event.data.menu.type,
-                       'id' : $(this).data('id').toString()
-                    }});
-                 }));
-   }
+   $('#lmcLeftColumnMenu')
+      .off('scroll.lmcMore')
+      .on('scroll.lmcMore', function() {
+         if (this.scrollTop + this.clientHeight > this.scrollHeight - 200)
+            lmcMenuMore();
+      });
 
    if (!isBack)
       $('#lmcLeftColumnMenu').scrollTop(0);
+}
+
+// Menü anfragen, die Anfrage bleibt am Menü für das Nachladen weiterer Seiten
+//  (Apps wie SpotOn liefern ihre Einträge seitenweise)
+
+var lmcMenuRequest = null;
+var lmcMenuLoading = 0;                // Zeitpunkt der laufenden Nachlade-Anfrage
+
+function lmcMenuQuery(request)
+{
+   lmcMenuRequest = request;
+   socket.send({ 'event' : 'lmcaction', 'object' : Object.assign({ 'action' : 'menu' }, request) });
+}
+
+function lmcMenuMore()
+{
+   let menu = lmcMenuCurrent;
+
+   if (Date.now() - lmcMenuLoading < 30000 || !menu || !menu.request || !(menu.total > menu.items.length))
+      return;
+
+   lmcMenuLoading = Date.now();           // ohne Antwort nach 30 s erneut möglich
+   $('#lmcMenuMoreRow .lmcMenuName').html('Lade weitere ...');
+   socket.send({ 'event' : 'lmcaction', 'object' :
+                 Object.assign({ 'action' : 'menu' }, menu.request, { 'offset' : menu.items.length }) });
+}
+
+function lmcMenuAppendItems(menu, items)
+{
+   $('#lmcMenuMoreRow').remove();
+
+   for (let i = 0; i < items.length; i++)
+      $('#lmcLeftColumnMenu').append(lmcMenuRow(menu, items[i]));
+
+   if (menu.request && menu.total > menu.items.length)
+      $('#lmcLeftColumnMenu')
+         .append($('<div></div>')
+                 .attr('id', 'lmcMenuMoreRow')
+                 .append($('<span></span>')
+                         .addClass('lmcMenuName')
+                         .html('Weitere laden (' + menu.items.length + ' von ' + menu.total + ')'))
+                 .append($('<span></span>')
+                         .addClass('mdi mdi-chevron-down lmcMenuArrow'))
+                 .click(function() { lmcMenuMore(); }));
+}
+
+function lmcMenuRow(menu, item)
+{
+   // ganze Genres, Interpreten, Alben und Jahre sowie Einträge mit Kontextmenü (Tracks,
+   //   Alben/Playlists einer App wie SpotOn) und Kategorien einer App lassen sich abspielen oder anhängen
+
+   let isApp = menu.typeid == -1 && menu.type != 'main';   // generisches Menü einer App (z.B. SpotOn), nicht das Hauptmenü
+   let isCollection = ['genres', 'artists', 'albums', 'years'].includes(menu.type);
+   let canOpen = !item.contextMenu || (isApp && item.type == 'playlist');
+
+   // Kategorien einer App (z.B. 'Tracks' der SpotOn-Suche) lassen sich als Ganzes abspielen,
+   //   enthalten sie nichts Abspielbares meldet der Server das
+
+   let hasMore = isCollection || item.contextMenu || (isApp && ['link', 'outline'].includes(item.type));
+
+   return $('<div></div>')
+      .append($('<span></span>')
+              .append($('<img></img>')
+                      .attr('loading', 'lazy')
+                      .attr('src', item.icon)))
+      .append($('<span></span>')
+              .html(item.tracknum ? item.tracknum + ' - ' : ''))
+      .append($('<span></span>')
+              .attr('title', item.id)
+              .addClass('lmcMenuName')
+              .html(item.name.replace(/\n/g, '<br/>')))
+      .append(!hasMore ? null : $('<span></span>')
+              .addClass('mdi mdi-dots-vertical lmcMenuMore')
+              .attr('title', 'Abspielen / Anhängen')
+              .click(function(event) {
+                 event.stopPropagation();
+                 lmcContextMenu(event, menu, item, item.id);
+              }))
+      .append(!canOpen ? null : $('<span></span>')
+              .addClass('mdi mdi-chevron-right lmcMenuArrow'))
+      .click(function(event) {
+         if (!canOpen)
+            return lmcContextMenu(event, menu, item, item.id);
+
+         let send = function(search) {
+            lmcMenuQuery({
+               'text' : item.name,
+               'cmd' : item.cmd || (isApp ? menu.type : ''),
+               'cmdsp' : item.cmdsp || (isApp ? 'items' : ''),
+               'search' : search,
+               'typeid' : menu.typeid,
+               'type' : menu.type,
+               'id' : item.id.toString()
+            });
+         };
+
+         // Suche eines App-Menüs (z.B. SpotOn)
+
+         if (item.type == 'search')
+            inputDialog(send, 'Suche', item.name, '', 'Suchen');
+         else
+            send('');
+      });
 }
 
 function lmcCollectionAction(what, type, id)
@@ -671,15 +744,14 @@ function lmcContextMenu(event, menu, item, id)
          .html('Open')
          .click(function() {
             $('#lmcContextDlg').dialog('destroy').remove();
-            socket.send({ 'event': 'lmcaction', 'object': {
-               'action': 'menu',
+            lmcMenuQuery({
                'text': item.name,
                'cmd': menu.type,
                'cmdsp': 'items',
                'typeid': menu.typeid,
                'type': menu.type,
                'id': id.toString()
-            }});
+            });
          });
 
    form.append($('<div></div>')

@@ -5,8 +5,8 @@
  *
  */
 
-#define _VERSION     "0.1.113"
-#define VERSION_DATE "20.12.2026"
+#define _VERSION     "0.1.114"
+#define VERSION_DATE "21.12.2026"
 
 #ifdef GIT_REV
 #  define VERSION _VERSION "-GIT" GIT_REV
@@ -16,6 +16,11 @@
 
 /*
  * ----------------------------------------
+
+2026-12-21: version 0.1.114
+    - added:  p4mqttd: MQTT login (-U user, -W password file)
+    - change: MQTT converters in the table mqttconverters (mqtt.d is imported once), topics with + and #
+    - bugfix: MQTT converters: topic and message could inject shell commands
 
 2026-12-20: version 0.1.113
     - bugfix: setup: placeholders in descriptions shown as &lt;...&gt;

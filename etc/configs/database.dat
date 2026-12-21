@@ -505,6 +505,28 @@ Table fahchannels
 }
 
 // ----------------------------------------------------------------
+// Table mqttconverters - converters of the MQTT messages of foreign devices
+//   (mqttconv.c, setup page 'MQTT Konverter')
+// ----------------------------------------------------------------
+
+Table mqttconverters
+{
+   ID                   ""                                                               id                   UInt         4 Primary|Autoinc,
+
+   INSSP                ""                                                               inssp                Int          0 Meta,
+   UPDSP                ""                                                               updsp                Int          0 Meta,
+
+   TOPIC                "MQTT topic, + one level, # the rest (at the end)"               topic                Ascii      200 Data,
+   KIND                 "'script' | 'alias' | 'skip' (drop the messages)"                kind                 Ascii       10 Data,
+   CODE                 "the script (kind script)"                                       code                 MText   200000 Data,
+   TARGET               "kind alias: id of the converter with the script"                target               UInt        10 Data,
+   PRIO                 "several match: the higher first, then the more specific topic"  prio                 Int          4 Data,
+   ACTIVE               "0: not called"                                                  active               Int          1 Data,
+   TITLE                ""                                                               title                Ascii      100 Data,
+   FILE                 "imported from this mqtt.d file, until the topic is confirmed"   file                 Ascii      200 Data,
+}
+
+// ----------------------------------------------------------------
 // Table dnsmasqhosts - devices seen by the DHCP server dnsmasq
 // ----------------------------------------------------------------
 

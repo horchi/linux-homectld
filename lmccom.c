@@ -593,7 +593,8 @@ int LmcCom::restQueryRange(const std::string& what, int from, int count, const c
       return fail;
 
    json_t* jResult = getObjectFromJson(jData, "result");
-   total = getIntFromJson(jResult, "count");
+   const json_t* jCount {json_object_get(jResult, "count")};
+   total = json_is_string(jCount) ? atoi(json_string_value(jCount)) : json_integer_value(jCount);
    title = getStringFromJson(jResult, "title", "");
 
    if (title.empty())

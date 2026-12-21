@@ -53,12 +53,10 @@ tele/bbqlight/STATE -> for cyclic state updates
 # homectld Interface
 
 For communication with the homectld the MQTT interface of TASMOTA is used. The TASMOTA messages has to be converted to format expectet by the homectld.
-A therefore the MQTT message converter scripts at /etc/homectld/mqtt.d/ can be used. The script has to be named like the topic written by TASMOTA where / has to be replaced by an underline character.
-Example:
-```
-Topic                 Converter Script Name
-stat/bbqlight/POWER   stat_bbqlight_POWER.sh
-```
+Therefore the MQTT converters can be used, they are managed in the WEBIF: *Setup -> MQTT Konverter* (admin only, the
+scripts run as root). A converter is a script for a topic written by TASMOTA, the topic may contain the placeholders
+`+` (one level) and `#` (the rest), e.g. `stat/bbqlight/POWER` or `tele/+/SENSOR` for all devices.
+
 As an example for a simple TASMOTA switch (light,relais, ...) you find a example in the source tree:
 ```
 etc/mqtt.d/stat_bbqlight_POWER.sh
@@ -69,11 +67,16 @@ As a example for a sensor with more values:
 ```
 etc/mqtt.d/tele_tasmota_SENSOR.sh
 ```
-If a converter is to be used for multiple topics, this can be mapped using symbolic links.
+The file name is the topic with `_` for `/`. Copy them to the editor of the page, or copy the files to
+`/etc/homectld/mqtt.d/` - homectld imports them at its next start (and renames the dir to `mqtt.d.imported`).
 
-Details of the converters (parameters, message format, test): [doc/mqtt-converter.md](../doc/mqtt-converter.md).
-The converters can be managed in the WEBIF as well: *Setup -> MQTT Konverter* (admin only, the scripts run as root).
-It lists the converters (script, alias = symbolic link to a script, skip = empty file, the messages of the topic
+A device with several relays (channels) sends `stat/<device>/POWER1`, `stat/<device>/POWER2`, ... instead of
+`stat/<device>/POWER`. Then the converter `stat/<device>/POWER` gets no message itself (its ? on the page stays
+until it is stored once), add an alias per channel with its script (*Alias anlegen*), the script takes the channel
+(address) from the topic. Not `stat/<device>/+` - it would also pass the other answers (e.g. `STATUS`) to the script.
+
+Details of the converters (parameters, message format, placeholders, test): [doc/mqtt-converter.md](../doc/mqtt-converter.md).
+The page lists the converters (script, alias = the script of another converter, skip = the messages of the topic
 are dropped) and the topics received via the subscribed topics without a converter (with their last message, a
 click creates a converter). The editor shows whether the topic is subscribed - a converter is only called for a
 topic listed in *Konfiguration -> MQTT -> Zusätzliche sensor Topics* (directly or by a pattern like `stat/bbqlight/+`).

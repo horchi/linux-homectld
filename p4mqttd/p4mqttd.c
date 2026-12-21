@@ -139,6 +139,8 @@ class P4Mqttd
       {
          std::string tty {"/dev/ttyUSB0"};
          std::string mqttUrl {"tcp://localhost:1883"};
+         std::string mqttUser;
+         std::string mqttPassword;              // read from the file of -W
          std::string topic {"p4"};
          std::string dataTopic;                 // default <topic>/sensor
          std::string cacheDir {"/var/cache/p4mqttd"};
@@ -583,6 +585,9 @@ int P4Mqttd::init()
    tell(eloAlways, "p4mqttd %s starting, tty '%s', mqtt '%s', base topic '%s', data topic '%s'%s%s",
         P4MQTTD_VERSION, opt.tty.c_str(), opt.mqttUrl.c_str(), opt.topic.c_str(), dataTopic.c_str(),
         opt.readonly ? ", READONLY" : "", opt.parallel ? ", PARALLEL" : "");
+
+   if (!opt.mqttUser.empty())
+      tell(eloAlways, "MQTT: Login as '%s'%s", opt.mqttUser.c_str(), opt.mqttPassword.empty() ? " without password" : "");
 
    tell(eloAlways, "Intervals (until the config of the homectld arrives): state %d s, values %d s, cache '%s'",
         opt.stateInterval, opt.pollInterval, opt.cacheDir.c_str());
@@ -3061,7 +3066,10 @@ int P4Mqttd::mqttConnection()
    std::string will {statusJson(false)};
    mqttWriter->setWill((opt.topic + "/status").c_str(), will.c_str(), true);
 
-   if (mqttWriter->connect(opt.mqttUrl.c_str()) != success)
+   const char* user {opt.mqttUser.empty() ? nullptr : opt.mqttUser.c_str()};
+   const char* password {user && !opt.mqttPassword.empty() ? opt.mqttPassword.c_str() : nullptr};
+
+   if (mqttWriter->connect(opt.mqttUrl.c_str(), user, password) != success)
    {
       tell(eloAlways, "Error: MQTT: Connecting publisher to '%s' failed", opt.mqttUrl.c_str());
       return fail;
@@ -3078,7 +3086,7 @@ int P4Mqttd::mqttConnection()
 
    if (!mqttReader->isConnected())
    {
-      if (mqttReader->connect(opt.mqttUrl.c_str()) != success)
+      if (mqttReader->connect(opt.mqttUrl.c_str(), user, password) != success)
          tell(eloAlways, "Error: MQTT: Connecting subscriber to '%s' failed", opt.mqttUrl.c_str());
       else
       {
@@ -3253,6 +3261,8 @@ void showUsage(const char* bin)
    printf("  options:\n");
    printf("     -d <device>     serial device of the S 3200 (default /dev/ttyUSB0), use the fixed name in /dev/serial/by-id/\n");
    printf("     -u <url>        MQTT url (default tcp://localhost:1883)\n");
+   printf("     -U <user>       MQTT user\n");
+   printf("     -W <file>       file with the MQTT password (first line, keep it mode 0600)\n");
    printf("     -T <topic>      MQTT base topic (default p4)\n");
    printf("     -D <topic>      topic of the sensor data (default <base topic>/sensor)\n");
    printf("     -C <directory>  cache directory (default /var/cache/p4mqttd)\n");
@@ -3271,6 +3281,38 @@ void showUsage(const char* bin)
 }
 
 //***************************************************************************
+// Read Password File (first line, without the line break)
+//***************************************************************************
+
+int readPasswordFile(const char* file, std::string& password)
+{
+   FILE* fp {fopen(file, "r")};
+
+   if (!fp)
+   {
+      printf("Can't open password file '%s', %s\n", file, strerror(errno));
+      return fail;
+   }
+
+   struct stat sb {};
+
+   if (fstat(fileno(fp), &sb) == 0 && (sb.st_mode & (S_IRWXG | S_IRWXO)))
+      printf("Warning: Password file '%s' is accessible by others, use mode 0600\n", file);
+
+   char line[512+TB] {};
+
+   if (!fgets(line, sizeof(line), fp))
+      *line = '\0';
+
+   fclose(fp);
+
+   line[strcspn(line, "\r\n")] = '\0';
+   password = line;
+
+   return success;
+}
+
+//***************************************************************************
 // Main
 //***************************************************************************
 
@@ -3278,6 +3320,7 @@ int main(int argc, char** argv)
 {
    bool nofork {false};
    int _stdout {na};
+   const char* passwordFile {};
    P4Mqttd::Options opt;
 
    for (int i = 1; argv[i]; i++)
@@ -3302,6 +3345,8 @@ int main(int argc, char** argv)
          case 'l': if (argv[i+1]) eloquence = (Eloquence)strtol(argv[++i], nullptr, 0); break;
          case 'd': if (argv[i+1]) opt.tty = argv[++i];                     break;
          case 'u': if (argv[i+1]) opt.mqttUrl = argv[++i];                 break;
+         case 'U': if (argv[i+1]) opt.mqttUser = argv[++i];                break;
+         case 'W': if (argv[i+1]) passwordFile = argv[++i];                break;
          case 'T': if (argv[i+1]) opt.topic = argv[++i];                   break;
          case 'D': if (argv[i+1]) opt.dataTopic = argv[++i];               break;
          case 'C': if (argv[i+1]) opt.cacheDir = argv[++i];                break;
@@ -3315,6 +3360,18 @@ int main(int argc, char** argv)
    }
 
    logstdout = _stdout != na ? _stdout : false;
+
+   if (passwordFile)
+   {
+      if (opt.mqttUser.empty())
+      {
+         printf("The password file (-W) needs a user (-U)\n");
+         return 1;
+      }
+
+      if (readPasswordFile(passwordFile, opt.mqttPassword) != success)
+         return 1;
+   }
 
    P4Mqttd* job = new P4Mqttd(opt);
 

@@ -6068,6 +6068,14 @@ textarea.mqttConvMessage {
    border-color: var(--red) !important;
 }
 
+.mqttConvInactive {
+   opacity: 0.5;
+}
+
+.mqttConvPrio {
+   width: 80px;
+}
+
 .htmlWidgetRow > .htmlWidgetCm.mcCodeCm   { height: 420px; }   /* more specific than the 300px of .htmlWidgetCm below */
 
 .htmlWidgetMissing {

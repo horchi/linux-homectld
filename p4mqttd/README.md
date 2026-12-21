@@ -99,6 +99,8 @@ in `Make.user` (see `Make.user.template`), that just calls the Makefile of this 
 |---|---|
 | `-d <device>` | serial device of the S 3200 (default `/dev/ttyUSB0`) |
 | `-u <url>` | MQTT url (default `tcp://localhost:1883`) |
+| `-U <user>` | MQTT user, if the broker requires a login |
+| `-W <file>` | file with the MQTT password (first line), e.g. `/etc/p4mqttd.pwd` with mode 0600, needs `-U` |
 | `-T <topic>` | MQTT base topic (default `p4`) |
 | `-D <topic>` | topic of the sensor data (default `<base topic>/sensor`, `homectld2mqtt/p4` during a transition) |
 | `-C <dir>` | cache directory (default `/var/cache/p4mqttd`) |

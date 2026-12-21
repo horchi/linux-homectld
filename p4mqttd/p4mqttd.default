@@ -2,6 +2,8 @@
 #
 #  -d <device>   serial device, use the fixed name in /dev/serial/by-id/
 #  -u <url>      MQTT url
+#  -U <user>     MQTT user
+#  -W <file>     file with the MQTT password (first line, mode 0600)
 #  -T <topic>    MQTT base topic
 #  -i <seconds>  interval of the state check
 #  -r            read only, refuse all writing requests

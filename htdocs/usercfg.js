@@ -203,15 +203,14 @@ window.userConfig = function(user, action)
                       "rights": rightsMask }});
    }
    else if (action == "resetpwd") {
-      var passwd = prompt("neues Passwort", "");
+      // only with a password (inputDialog calls back only with a value); the password isn't logged
 
-      // only with a password (the send was outside the 'if', also on 'Abbrechen'); the password isn't logged
-
-      if (passwd && passwd != "")
+      inputDialog(function(passwd) {
          socket.send({ "event": "storeuserconfig", "object":
                        { "user": user,
                          "passwd": $.md5(passwd),
                          "action": "resetpwd" }});
+      }, "Passwort zurücksetzen", "Neues Passwort für '" + user + "'", "", "Speichern", "Abbrechen", "password");
    }
    else if (action == "resettoken") {
       socket.send({ "event": "storeuserconfig", "object":

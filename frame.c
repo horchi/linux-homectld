@@ -442,6 +442,9 @@ int HomeCtl::initDb()
    tableDnsmasqHosts = new cDbTable(connection, "dnsmasqhosts");
    if (tableDnsmasqHosts->open() != success) return fail;
 
+   tableMqttConverters = new cDbTable(connection, "mqttconverters");
+   if (tableMqttConverters->open() != success) return fail;
+
    tableActivities = new cDbTable(connection, "activities");
    if (tableActivities->open(1 /*allow alter*/) != success) return fail;
 
@@ -933,6 +936,16 @@ int HomeCtl::initDb()
 
    status += selectDnsmasqHosts->prepare();
 
+   // the MQTT converters (mqttconv.c)
+
+   selectAllMqttConverters = new cDbStatement(tableMqttConverters);
+
+   selectAllMqttConverters->build("select ");
+   selectAllMqttConverters->bindAllOut();
+   selectAllMqttConverters->build(" from %s order by topic", tableMqttConverters->quotedTableName());
+
+   status += selectAllMqttConverters->prepare();
+
    // ------------------
    // Garmin activities, newest first
 
@@ -1139,6 +1152,8 @@ int HomeCtl::initDb()
    // HTML widget templates delivered with homectld (before the default dashboards, they reference them by name)
 
    importHtmlWidgetTemplates();
+   mqttConvertersImport();          // the scripts of <confDir>/mqtt.d (once)
+   mqttConvertersLoad();
 
    // -------------------
    // create at least one dashboard
@@ -1642,6 +1657,8 @@ int HomeCtl::exitDb()
    delete tableGpsTrips;           tableGpsTrips = nullptr;
    delete selectDnsmasqHosts;      selectDnsmasqHosts = nullptr;
    delete tableDnsmasqHosts;       tableDnsmasqHosts = nullptr;
+   delete selectAllMqttConverters; selectAllMqttConverters = nullptr;
+   delete tableMqttConverters;     tableMqttConverters = nullptr;
    delete tableGpsTourEvents;      tableGpsTourEvents = nullptr;
    delete selectGpsTourSamples;    selectGpsTourSamples = nullptr;
    delete tableGpsTours;           tableGpsTours = nullptr;

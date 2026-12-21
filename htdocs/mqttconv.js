@@ -6,17 +6,19 @@
  * This code is distributed under the terms and conditions of the
  * GNU GENERAL PUBLIC LICENSE. See the file COPYING for details.
  *
- *  Setup page 'MQTT Konverter' (admin only): the converter scripts of <confDir>/mqtt.d
+ *  Setup page 'MQTT Konverter' (admin only): the converters of the table 'mqttconverters'
  *  for MQTT messages of foreign devices (e.g. TASMOTA), see mqttconv.c
  *
- *    script   <topic with _ for />.sh, called with the MQTT url, topic, message, call count
- *    alias    symbolic link to a script (one script for several topics)
- *    skip     empty file, the messages of the topic are dropped
+ *    topic    MQTT topic filter, '+' one level, '#' the rest
+ *    script   called with the MQTT url, topic, message, call count
+ *    alias    uses the script of another converter
+ *    skip     the messages of the topic are dropped
  */
 
-var mqttConv = null;                // { dir, converters: [ ... ], subscriptions: [ ... ], topics: [ ... ] }
-var mqttConvSelected = null;        // file of the converter in the editor, 'new' for a new one
-var mqttConvNew = null;             // preset of a new one { topic, kind, code }
+var mqttConv = null;                // { converters: [ ... ], subscriptions: [ ... ], topics: [ ... ] }
+var mqttConvSelected = null;        // id of the converter in the editor, 'new' for a new one
+var mqttConvSelectTopic = null;     // select the converter of this topic with the next list (after storing a new one)
+var mqttConvNew = null;             // preset of a new one { topic, kind, code, target }
 var mqttConvEditor = null;          // CodeMirror of the script
 
 const mqttConvKinds = {
@@ -71,13 +73,6 @@ function mqttConvReceived(obj)
       initMqttConvPage();
 }
 
-// file of a topic, as the daemon names it ('stat/bbqlight/POWER' -> 'stat_bbqlight_POWER.sh')
-
-function mqttConvFileOf(topic)
-{
-   return topic.replaceAll('/', '_') + '.sh';
-}
-
 // MQTT topic filter ('+' one level, '#' the rest)
 
 function mqttTopicMatches(filter, topic)
@@ -95,16 +90,65 @@ function mqttTopicMatches(filter, topic)
    return f.length == t.length;
 }
 
-// the subscription of the configuration receiving the topic, null if none
+// the subscription 's' receives all topics of the filter 'filter'
 
-function mqttConvSubscription(topic)
+function mqttFilterCovers(s, filter)
 {
-   return (mqttConv.subscriptions || []).find(s => mqttTopicMatches(s, topic)) || null;
+   let a = s.split('/');
+   let b = filter.split('/');
+
+   for (let i = 0; i < a.length; i++) {
+      if (a[i] == '#')
+         return true;
+      if (i >= b.length || b[i] == '#')
+         return false;
+      if (a[i] != '+' && a[i] != b[i])
+         return false;
+   }
+
+   return a.length == b.length;
+}
+
+// the subscription of the configuration receiving the topic (filter), null if none
+//   partly: a subscription receiving at least some topics of the filter
+
+function mqttConvSubscription(filter, partly)
+{
+   let subscriptions = mqttConv.subscriptions || [];
+   let s = subscriptions.find(s => mqttFilterCovers(s, filter));
+
+   if (!s && partly)
+      s = subscriptions.find(s => mqttFilterCovers(filter, s) || mqttTopicMatches(filter, s));
+
+   return s || null;
+}
+
+// check of the topic filter like the daemon, the error text or null
+
+function mqttConvFilterError(filter)
+{
+   let levels = filter.split('/');
+
+   for (let i = 0; i < levels.length; i++) {
+      if (!/[+#]/.test(levels[i]))
+         continue;
+      if (levels[i] != '+' && levels[i] != '#')
+         return 'Platzhalter (+ #) nur als ganze Ebene, z. B. \'tele/+/SENSOR\'';
+      if (levels[i] == '#' && i != levels.length - 1)
+         return '\'#\' nur als letzte Ebene, z. B. \'stat/mydevice/#\'';
+   }
+
+   return null;
 }
 
 function mqttConvSeen(topic)
 {
    return (mqttConv.topics || []).find(t => t.topic == topic) || null;
+}
+
+function mqttConvById(id)
+{
+   return (mqttConv.converters || []).find(c => c.id == id) || null;
 }
 
 //***************************************************************************
@@ -123,17 +167,23 @@ async function initMqttConvPage()
    }
 
    let converters = mqttConv.converters || [];
-   let files = converters.map(c => c.file);
 
-   if (mqttConvSelected != 'new' && !files.includes(mqttConvSelected))
-      mqttConvSelected = files.length ? files[0] : 'new';
+   if (mqttConvSelectTopic != null) {
+      let c = converters.find(c => c.topic == mqttConvSelectTopic);
+      if (c)
+         mqttConvSelected = c.id;
+      mqttConvSelectTopic = null;
+   }
+
+   if (mqttConvSelected != 'new' && !mqttConvById(mqttConvSelected))
+      mqttConvSelected = converters.length ? converters[0].id : 'new';
 
    let isNew = mqttConvSelected == 'new';
    let conv = isNew
-       ? Object.assign({ 'topic': '', 'kind': 'script', 'code': mqttConvTemplate }, mqttConvNew || {})
-       : converters.find(c => c.file == mqttConvSelected);
+       ? Object.assign({ 'id': 0, 'topic': '', 'kind': 'script', 'code': mqttConvTemplate, 'prio': 0, 'active': true, 'title': '' }, mqttConvNew || {})
+       : mqttConvById(mqttConvSelected);
 
-   // list of the converters
+   // list of the converters (in the order of matching, the first matching one is called)
 
    let $items = $('<div></div>').addClass('htmlWidgetListItems');
 
@@ -141,21 +191,36 @@ async function initMqttConvPage()
       $items.append($('<div></div>').addClass('htmlWidgetListEmpty').text('noch keine'));
 
    for (let c of converters) {
-      let $item = $('<div></div>')
-          .addClass('htmlWidgetListItem' + (c.file == mqttConvSelected ? ' active' : ''))
-          .attr('title', c.file + (c.kind == 'alias' ? ' -> ' + c.target : ''))
-          .append($('<span></span>').addClass('mdi ' + mqttConvKinds[c.kind].icon))
-          .append($('<span></span>').text(' ' + c.topic))
-          .click(function() { mqttConvSelected = c.file; mqttConvNew = null; initMqttConvPage(); });
+      let hint = c.topic + (c.title ? ' - ' + c.title : '') + '\n' + mqttConvKinds[c.kind].title;
 
-      if (!mqttConvSubscription(c.topic))
+      if (c.kind == 'alias')
+         hint += ' von ' + (mqttConvById(c.target) ? mqttConvById(c.target).topic : '?');
+      if (c.prio)
+         hint += ', Priorität ' + c.prio;
+      if (!c.active)
+         hint += ', inaktiv';
+      if (c.file)
+         hint += '\nimportiert aus mqtt.d/' + c.file + ', das Topic wird mit der ersten Nachricht bestätigt';
+
+      let $item = $('<div></div>')
+          .addClass('htmlWidgetListItem' + (c.id == mqttConvSelected ? ' active' : '') + (c.active ? '' : ' mqttConvInactive'))
+          .attr('title', hint)
+          .append($('<span></span>').addClass('mdi ' + mqttConvKinds[c.kind].icon))
+          .append($('<span></span>').text(' ' + c.topic + (c.title ? '  (' + c.title + ')' : '')))
+          .click(function() { mqttConvSelected = c.id; mqttConvNew = null; initMqttConvPage(); });
+
+      if (!mqttConvSubscription(c.topic, true))
          $item.append($('<span></span>').addClass('mdi mdi-alert-outline mqttConvWarnIcon').attr('title', 'Topic nicht abonniert'));
+      else if (c.file)
+         $item.append($('<span></span>').addClass('mdi mdi-help-circle-outline mqttConvWarnIcon').attr('title', 'Importiert, Topic noch nicht bestätigt'));
 
       $items.append($item);
    }
 
    let $list = $('<div></div>').addClass('htmlWidgetList')
-       .append($('<div></div>').addClass('htmlWidgetListTitle').text('Konverter (' + converters.length + ')'))
+       .append($('<div></div>').addClass('htmlWidgetListTitle')
+               .text('Konverter (' + converters.length + ')')
+               .attr('title', 'In der Reihenfolge der Prüfung: zu einem Topic wird der erste passende aktive Konverter aufgerufen'))
        .append($items)
        .append($('<div></div>').addClass('htmlWidgetListButtons')
                .append($('<button></button>')
@@ -166,7 +231,7 @@ async function initMqttConvPage()
 
    // the received topics without converter (via the subscriptions)
 
-   let open = (mqttConv.topics || []).filter(t => !files.includes(mqttConvFileOf(t.topic)))
+   let open = (mqttConv.topics || []).filter(t => !t.converter)
        .sort((a, b) => a.topic.localeCompare(b.topic));
    let $topics = $('<div></div>').addClass('htmlWidgetListItems');
 
@@ -191,13 +256,13 @@ async function initMqttConvPage()
 
    // editor
 
-   let scripts = converters.filter(c => c.kind == 'script' && c.file != conv.file);
+   let scripts = converters.filter(c => c.kind == 'script' && c.id != conv.id);
    let $target = $('<select></select>').attr('id', 'mcTarget').addClass('rounded-border inputSetting');
 
    for (let s of scripts)
-      $target.append($('<option></option>').val(s.file).text(s.topic + '  (' + s.file + ')'));
+      $target.append($('<option></option>').val(s.id).text(s.topic + (s.title ? '  (' + s.title + ')' : '')));
 
-   $target.val(conv.target || (scripts.length ? scripts[0].file : ''));
+   $target.val(conv.target || (scripts.length ? scripts[0].id : ''));
 
    let $topicList = $('<datalist></datalist>').attr('id', 'mcTopicList');
 
@@ -208,24 +273,38 @@ async function initMqttConvPage()
        .append($('<div></div>').addClass('htmlWidgetRow')
                .append($('<span></span>').text('Topic'))
                .append($('<input></input>').attr('id', 'mcTopic').attr('type', 'text').attr('list', 'mcTopicList')
-                       .attr('placeholder', 'stat/mydevice/POWER')
+                       .attr('placeholder', 'stat/mydevice/POWER, tele/+/SENSOR oder stat/mydevice/#')
                        .addClass('rounded-border inputSetting').val(conv.topic)
-                       .prop('readonly', !isNew)
-                       .attr('title', isNew ? 'Genau ein Topic, ohne Platzhalter (+ #)' : 'Für ein anderes Topic \'Duplizieren\' bzw. einen Alias anlegen')
+                       .attr('title', 'MQTT Topic, \'+\' eine Ebene, \'#\' der Rest (nur am Ende)')
                        .on('input', function() { mqttConvTopicInfo(); }))
                .append($topicList))
        .append($('<div></div>').addClass('htmlWidgetRow')
                .append($('<span></span>'))
                .append($('<div></div>').attr('id', 'mcTopicInfo').addClass('mqttConvInfo')))
        .append($('<div></div>').addClass('htmlWidgetRow')
+               .append($('<span></span>').text('Bezeichnung'))
+               .append($('<input></input>').attr('id', 'mcTitle').attr('type', 'text').attr('maxlength', 100)
+                       .attr('placeholder', 'optional, z. B. Steckdosen Garten')
+                       .addClass('rounded-border inputSetting').val(conv.title || '')))
+       .append($('<div></div>').addClass('htmlWidgetRow')
                .append($('<span></span>').text('Art'))
                .append($('<select></select>').attr('id', 'mcKind')
                        .addClass('rounded-border inputSetting')
                        .append($('<option></option>').val('script').text('Skript'))
-                       .append($('<option></option>').val('alias').text('Alias (anderes Skript verwenden)').prop('disabled', !scripts.length))
+                       .append($('<option></option>').val('alias').text('Alias (Skript eines anderen Konverters)').prop('disabled', !scripts.length))
                        .append($('<option></option>').val('skip').text('Verwerfen (Nachrichten ignorieren)'))
                        .val(conv.kind)
                        .change(function() { mqttConvKindChanged(); })))
+       .append($('<div></div>').addClass('htmlWidgetRow')
+               .append($('<span></span>').text('Priorität'))
+               .append($('<div></div>').addClass('mqttConvTestBar')
+                       .append($('<input></input>').attr('id', 'mcPrio').attr('type', 'number').attr('step', 1)
+                               .addClass('rounded-border inputSetting mqttConvPrio').val(conv.prio || 0)
+                               .attr('title', 'Passen mehrere Konverter auf ein Topic, gilt der mit der höheren Priorität, ' +
+                                     'bei gleicher das genauere Topic (ohne Platzhalter, mehr feste Ebenen, + vor #)'))
+                       .append($('<label></label>')
+                               .append($('<input></input>').attr('id', 'mcActive').attr('type', 'checkbox').prop('checked', conv.active !== false))
+                               .append(' aktiv'))))
        .append($('<div></div>').addClass('htmlWidgetRow mcForScript')
                .append($('<span></span>').text('Skript'))
                .append($('<textarea></textarea>').attr('id', 'mcCode').attr('spellcheck', false)
@@ -236,7 +315,7 @@ async function initMqttConvPage()
        .append($('<div></div>').addClass('htmlWidgetRow mcForSkip')
                .append($('<span></span>'))
                .append($('<div></div>').addClass('mqttConvInfo')
-                       .text('Leere Datei: die Nachrichten dieses Topics werden verworfen, z. B. Antworten eines Geräts auf ' +
+                       .text('Die Nachrichten der Topics werden verworfen, z. B. Antworten eines Geräts auf ' +
                              'einem Topic, das über einen Platzhalter mit abonniert ist.')))
        .append($('<div></div>').addClass('htmlWidgetRow')
                .append($('<span></span>'))
@@ -247,14 +326,22 @@ async function initMqttConvPage()
                .append($('<button></button>').addClass('rounded-border button1').text('Duplizieren')
                        .attr('title', 'Als neuen Konverter für ein anderes Topic')
                        .prop('disabled', isNew)
-                       .click(function() { mqttConvStartNew({ 'kind': conv.kind, 'code': mqttConvCode(), 'target': $('#mcTarget').val() }); }))
+                       .click(function() { mqttConvStartNew({ 'kind': $('#mcKind').val(), 'code': mqttConvCode(), 'target': $('#mcTarget').val(),
+                                                              'prio': $('#mcPrio').val(), 'title': $('#mcTitle').val() }); }))
                .append($('<button></button>').addClass('rounded-border button1').text('Alias anlegen')
                        .attr('title', 'Ein weiteres Topic mit diesem Skript')
                        .prop('disabled', isNew || conv.kind != 'script')
-                       .click(function() { mqttConvStartNew({ 'kind': 'alias', 'target': conv.file }); }))
+                       .click(function() { mqttConvStartNew({ 'kind': 'alias', 'target': conv.id }); }))
                .append($('<button></button>').addClass('rounded-border button1 htmlWidgetDelete').text('Löschen')
                        .prop('disabled', isNew)
                        .click(function() { mqttConvDelete(conv); })))
+       .append($('<div></div>').addClass('htmlWidgetRow')
+               .append($('<span></span>').text('Testtopic'))
+               .append($('<input></input>').attr('id', 'mcTestTopic').attr('type', 'text').attr('list', 'mcTestTopicList')
+                       .addClass('rounded-border inputSetting')
+                       .attr('title', 'Ein Topic ohne Platzhalter, für die letzte Nachricht und den Test ($2)')
+                       .on('input', function() { mqttConvTestTopicChanged(); }))
+               .append($('<datalist></datalist>').attr('id', 'mcTestTopicList')))
        .append($('<div></div>').addClass('htmlWidgetRow')
                .append($('<span></span>').text('Letzte Nachricht'))
                .append($('<pre></pre>').attr('id', 'mcLastMessage').addClass('rounded-border mqttConvMessage')))
@@ -276,16 +363,16 @@ async function initMqttConvPage()
                        .append($('<button></button>').attr('id', 'mcTestLast').addClass('rounded-border button1')
                                .append($('<span></span>').addClass('mdi mdi-restore'))
                                .append(' Letzte Nachricht')
-                               .attr('title', 'Die letzte empfangene Nachricht des Topics als Testnachricht')
+                               .attr('title', 'Die letzte empfangene Nachricht des Testtopics als Testnachricht')
                                .click(function() { mqttConvTestMessage(true); }))))
        .append($('<div></div>').addClass('htmlWidgetRow mcForScript')
                .append($('<span></span>').text('Testergebnis'))
                .append($('<div></div>').attr('id', 'mcTestResult').addClass('mqttConvTestResult')))
        .append($('<div></div>').addClass('htmlWidgetHelp')
                .html('<b>Achtung:</b> die Skripte laufen als <b>root</b> auf dem Server.<br>' +
-                     'Für jede Nachricht eines Topics ruft homectld <code>' + mqttConv.dir + '/&lt;Topic mit _ statt /&gt;.sh</code> auf, ' +
-                     'mit <code>$1</code> MQTT URL (homectld2mqtt/scripts), <code>$2</code> Topic, <code>$3</code> Nachricht, ' +
-                     '<code>$4</code> Aufrufzähler (1 beim ersten Aufruf nach dem Start bzw. nach dem Speichern, z. B. für <code>action="init"</code>).<br>' +
+                     'Für jede Nachricht ruft homectld den ersten passenden aktiven Konverter auf (Reihenfolge der Liste), ' +
+                     'das Skript mit <code>$1</code> MQTT URL (homectld2mqtt/scripts), <code>$2</code> Topic, <code>$3</code> Nachricht, ' +
+                     '<code>$4</code> Aufrufzähler je Topic (1 beim ersten Aufruf nach dem Start bzw. nach dem Speichern, z. B. für <code>action="init"</code>).<br>' +
                      'Das Skript sendet die Werte im Format von homectld per <code>mosquitto_pub -L $1 -m \'{ "type": "...", "address": 1, "kind": "value", "title": "...", "unit": "...", "value": 1.0 }\'</code> ' +
                      '(<code>kind</code> value | status mit <code>state</code> | text mit <code>text</code>), <code>jq</code> und <code>jo</code> helfen beim Zerlegen und Bauen des JSON.<br>' +
                      'Der Konverter wird nur aufgerufen, wenn das Topic abonniert ist: <i>Konfiguration -&gt; MQTT -&gt; Zusätzliche sensor Topics</i>. ' +
@@ -304,12 +391,10 @@ async function initMqttConvPage()
 
    let state = [];
 
-   if (!isNew && conv.kind == 'script' && conv.executable === false)
-      state.push('Das Skript ist nicht ausführbar, homectld kann es nicht aufrufen - Speichern setzt die Rechte');
-   if (!isNew && conv.kind == 'alias' && conv.valid === false)
-      state.push('Das Ziel \'' + conv.target + '\' des Alias gibt es nicht');
+   if (!isNew && conv.kind == 'alias' && !mqttConvById(conv.target))
+      state.push('Das Skript ' + conv.target + ' des Alias gibt es nicht');
    if (!isNew && conv.kind == 'script') {
-      let aliases = converters.filter(c => c.kind == 'alias' && c.target == conv.file).map(c => c.topic);
+      let aliases = converters.filter(c => c.kind == 'alias' && c.target == conv.id).map(c => c.topic);
       if (aliases.length)
          $('#mcState').before($('<div></div>').addClass('mqttConvInfo').text('Auch verwendet von: ' + aliases.join(', ')));
    }
@@ -363,35 +448,87 @@ function mqttConvKindChanged()
       mqttConvEditor.refresh();
 }
 
-// subscription and last message of the topic in the editor
+// check, subscription and the received topics of the topic (filter) in the editor
 
 function mqttConvTopicInfo()
 {
-   let topic = $('#mcTopic').val().trim();
+   let filter = $('#mcTopic').val().trim();
    let $info = $('#mcTopicInfo').empty().removeClass('htmlWidgetError');
+   let $testTopic = $('#mcTestTopic');
+   let $testList = $('#mcTestTopicList').empty();
 
-   if (topic == '') {
-      $('#mcLastMessage').text('');
-      mqttConvTestMessage(false);
+   if (filter == '') {
+      $testTopic.val('');
+      mqttConvTestTopicChanged();
       return;
    }
 
-   if (/[+#]/.test(topic))
-      $info.addClass('htmlWidgetError').text('Ein Konverter gilt für genau ein Topic, ohne Platzhalter (+ #)');
+   let error = mqttConvFilterError(filter);
+   let selected = mqttConvSelected == 'new' ? 0 : mqttConvSelected;
+   let other = (mqttConv.converters || []).find(c => c.topic == filter && c.id != selected);
+
+   if (error)
+      $info.addClass('htmlWidgetError').text(error);
+   else if (other)
+      $info.addClass('htmlWidgetError').text('Für das Topic gibt es schon einen Konverter');
    else {
-      let subscription = mqttConvSubscription(topic);
+      let subscription = mqttConvSubscription(filter, false);
+      let partly = subscription ? null : mqttConvSubscription(filter, true);
 
       if (subscription)
-         $info.text('Datei ' + mqttConvFileOf(topic) + ', abonniert über \'' + subscription + '\'');
+         $info.text('Abonniert über \'' + subscription + '\'');
+      else if (partly)
+         $info.text('Nur teilweise abonniert über \'' + partly + '\'');
       else
          $info.addClass('htmlWidgetError')
             .text('Nicht abonniert - der Konverter wird nie aufgerufen. Das Topic (oder ein Muster wie \'' +
-                  topic.replace(/\/[^\/]*$/, '/+') + '\') in Konfiguration -> MQTT -> Zusätzliche sensor Topics eintragen.');
+                  filter.replace(/\/[^\/]*$/, '/+') + '\') in Konfiguration -> MQTT -> Zusätzliche sensor Topics eintragen.');
    }
 
-   let seen = mqttConvSeen(topic);
+   // the received topics matching the filter - which of them go to this converter
+
+   let matching = (mqttConv.topics || []).filter(t => mqttTopicMatches(filter, t.topic))
+       .sort((a, b) => a.topic.localeCompare(b.topic));
+
+   for (let t of matching)
+      $testList.append($('<option></option>').val(t.topic));
+
+   if (matching.length && /[+#]/.test(filter)) {
+      let mine = matching.filter(t => selected && t.converter == selected).map(t => t.topic);
+      let others = matching.filter(t => t.converter && t.converter != selected)
+          .map(t => t.topic + ' (' + (mqttConvById(t.converter) ? mqttConvById(t.converter).topic : '?') + ')');
+
+      if (mine.length)
+         $info.append($('<div></div>').text('Empfangen: ' + mine.join(', ')));
+      if (others.length)
+         $info.append($('<div></div>').text('Gehen an andere Konverter: ' + others.join(', ')));
+      if (!selected)
+         $info.append($('<div></div>').text('Passende empfangene Topics: ' + matching.map(t => t.topic).join(', ')));
+   }
+
+   // the test topic: the filter itself or a received topic matching it
+
+   let current = $testTopic.val().trim();
+
+   if (!/[+#]/.test(filter))
+      $testTopic.val(filter);
+   else if (current == '' || !mqttTopicMatches(filter, current))
+      $testTopic.val(matching.length ? matching[0].topic : '');
+
+   mqttConvTestTopicChanged();
+}
+
+function mqttConvTestTopicChanged()
+{
+   let topic = $('#mcTestTopic').val().trim();
+   let seen = topic != '' ? mqttConvSeen(topic) : null;
 
    mqttConvTestMessage(false);
+
+   if (topic == '') {
+      $('#mcLastMessage').text('');
+      return;
+   }
 
    if (!seen) {
       $('#mcLastMessage').text('seit dem Start von homectld nichts empfangen');
@@ -432,26 +569,30 @@ function mqttConvStore()
    let isNew = mqttConvSelected == 'new';
    let topic = $('#mcTopic').val().trim();
    let kind = $('#mcKind').val();
+   let error = topic == '' ? 'Das Topic fehlt' : mqttConvFilterError(topic);
 
-   if (topic == '') {
-      showInfoDialog({ 'status': -1, 'message': 'Das Topic fehlt' });
+   if (error) {
+      showInfoDialog({ 'status': -1, 'message': error });
       return;
    }
 
    let send = function() {
-      mqttConvSelected = mqttConvFileOf(topic);
+      mqttConvSelectTopic = topic;
       mqttConvNew = null;
       socket.send({ 'event': 'mqttconverters', 'object': {
          'action': 'store',
-         'isNew':  isNew,
+         'id':     isNew ? 0 : mqttConvSelected,
          'topic':  topic,
          'kind':   kind,
          'code':   kind == 'script' ? mqttConvCode() : '',
-         'target': kind == 'alias' ? $('#mcTarget').val() : ''
+         'target': kind == 'alias' ? parseInt($('#mcTarget').val()) || 0 : 0,
+         'prio':   parseInt($('#mcPrio').val()) || 0,
+         'active': $('#mcActive').is(':checked'),
+         'title':  $('#mcTitle').val().trim()
       }});
    };
 
-   if (!mqttConvSubscription(topic))
+   if (!mqttConvSubscription(topic, true))
       confirmDialog(send, 'Das Topic \'' + topic + '\' ist nicht abonniert, der Konverter wird so nie aufgerufen. Trotzdem speichern?', 'Speichern', 'Abbrechen');
    else
       send();
@@ -461,8 +602,8 @@ function mqttConvDelete(conv)
 {
    confirmDialog(function() {
       mqttConvSelected = null;
-      socket.send({ 'event': 'mqttconverters', 'object': { 'action': 'delete', 'file': conv.file } });
-   }, 'Konverter \'' + conv.topic + '\' (' + conv.file + ') löschen?', 'Löschen', 'Abbrechen');
+      socket.send({ 'event': 'mqttconverters', 'object': { 'action': 'delete', 'id': conv.id } });
+   }, 'Konverter \'' + conv.topic + '\' löschen?', 'Löschen', 'Abbrechen');
 }
 
 // shell mode of the editor (CodeMirror simple mode, lib/codemirror/simple.js)
@@ -488,16 +629,17 @@ function defineShellMode()
 }
 
 //***************************************************************************
-// Test - the script of the editor with the last message of the topic, the daemon runs
+// Test - the script of the editor with the last message of the test topic, the daemon runs
 //   it with a stand-in of mosquitto_pub which only notes the messages (mqttconv.c)
 //***************************************************************************
 
-// the test message: the last message of the topic as long as it isn't edited (force: take it anyway)
+// the test message: the last message of the test topic as long as it isn't edited (force: take it anyway)
 
 function mqttConvTestMessage(force)
 {
    let $msg = $('#mcTestMessage');
-   let seen = mqttConvSeen($('#mcTopic').val().trim());
+   let topic = $('#mcTestTopic').val().trim();
+   let seen = topic != '' ? mqttConvSeen(topic) : null;
 
    if (force || !$msg.data('edited')) {
       $msg.val(seen ? seen.message : '');
@@ -510,12 +652,13 @@ function mqttConvTestMessage(force)
 
 function mqttConvTestState()
 {
-   $('#mcTest').prop('disabled', $('#mcTopic').val().trim() == '' || $('#mcTestMessage').val() == '');
+   let topic = $('#mcTestTopic').val().trim();
+   $('#mcTest').prop('disabled', topic == '' || /[+#]/.test(topic) || $('#mcTestMessage').val() == '');
 }
 
 function mqttConvTest()
 {
-   let topic = $('#mcTopic').val().trim();
+   let topic = $('#mcTestTopic').val().trim();
    let message = $('#mcTestMessage').val();
 
    if (topic == '' || message == '')

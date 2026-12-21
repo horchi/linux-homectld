@@ -808,24 +808,6 @@ async function showProgressDialog(msDuration = 300000)   // closes itself after 
    });
 }
 
-function pwdDialog(onConfirm, message, okBtn = 'Continue', cancelBtn = 'Cancel')
-{
-   let form = '<div>' +
-       '  <div class="dialog-content">' +
-       '    <input class="rounded-border input" id="pwdDlgValue"></input>'
-       '  </div>';
-
-   $(form).dialog({
-      hide: "fade",
-      title: 'Wifi key',
-      buttons: {
-         [cancelBtn]: function() { $(this).dialog('close'); },
-         [okBtn]:     function() { $(this).dialog('close'); onConfirm($('#pwdDlgValue').val()); },
-      },
-      close: function() { $(this).dialog('destroy').remove(); }
-   });
-}
-
 function dispatchMessage(message)
 {
    let jMessage = JSON.parse(message);
@@ -2318,8 +2300,12 @@ function wifiAction(id)
                   });
    }
 
-   if (!active && !isWifiKnown(wifis.reachable[i].network))
-      pwdDialog(doWifiAction, "Password");
+   let wifi = wifis.reachable[i];
+   let secured = !isEmpty(wifi.security) && wifi.security != '--';
+
+   if (!active && secured && !isWifiKnown(wifi.network))
+      inputDialog(doWifiAction, 'WLAN verbinden', 'Schlüssel für \'' + wifi.network + '\'', '',
+                  'Verbinden', 'Abbrechen', 'password');
    else
       doWifiAction();
 }
@@ -3506,6 +3492,51 @@ function confirmDialog(onConfirm, message, okBtn = 'Continue', cancelBtn = 'Canc
       modal: true,
       title: "CONFIRM",
       buttons: buttons,
+      close: function() { $(this).dialog('destroy').remove(); }
+   });
+}
+
+//***************************************************************************
+// Input Dialog - replacement of prompt(), onOk(value) only with a value
+//   (trimmed, except for passwords), ENTER in the field is the ok button
+//***************************************************************************
+
+function inputDialog(onOk, title, label, value = '', okBtn = 'Ok', cancelBtn = 'Abbrechen', type = 'text')
+{
+   let input = $('<input></input>')
+       .addClass('rounded-border input')
+       .attr('type', type)
+       .attr('autocomplete', type == 'password' ? 'new-password' : 'off')
+       .css('width', '100%')
+       .val(value);
+
+   let form = $('<div></div>')
+       .append($('<div></div>')
+               .addClass('dialog-content')
+               .append($('<div></div>')
+                       .addClass('labelB1')
+                       .text(label))
+               .append(input));
+
+   form.dialog({
+      hide: 'fade',
+      width: Math.min(400, $(window).width() - 20),
+      modal: true,
+      title: title,
+      buttons: [
+         { text: cancelBtn, click: function() { $(this).dialog('close'); } },
+         { text: okBtn,
+           click: function() {
+              let v = input.val();
+              if (type != 'password')
+                 v = v.trim();
+              $(this).dialog('close');
+              if (v != '' && onOk)
+                 onOk(v);
+           }
+         }
+      ],
+      focus: function() { input.focus().select(); },   // after the default focus on the last button
       close: function() { $(this).dialog('destroy').remove(); }
    });
 }

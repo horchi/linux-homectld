@@ -593,15 +593,31 @@ class HomeCtl : public cWebInterface, public Service
          time_t time {0};
       };
 
+      struct MqttConverter
+      {
+         long id {0};
+         std::string topic;       // MQTT topic filter ('+' one level, '#' the rest)
+         std::string kind;        // script, alias, skip
+         std::string code;
+         long target {0};         // alias: id of the converter with the script
+         int prio {0};
+         bool active {true};
+         std::string title;
+         std::string file;        // imported from <confDir>/mqtt.d, until the topic is confirmed
+      };
+
       int performMqttConverters(json_t* obj, long client);
       int mqttConverters2Json(json_t* obj);
       int mqttConverterStore(json_t* obj, std::string& error);
-      int mqttConverterDelete(const std::string& file, std::string& error);
+      int mqttConverterDelete(long id, std::string& error);
       int mqttConverterTest(json_t* obj, json_t* oJson);
-      static std::vector<std::string> mqttConverterAliasesOf(const std::string& file);
-      static std::string mqttConverterFile(const std::string& topic);
+      int mqttConvertersLoad();
+      int mqttConvertersImport();
+      int mqttConverterCall(const char* topic, const char* message);
+      const MqttConverter* mqttConverterOf(const std::string& topic);
       void mqttConverterSeen(const char* topic, const char* message);
       std::map<std::string,MqttSeenTopic> mqttSeenTopics;      // topics received by dispatchOther()
+      std::vector<MqttConverter> mqttConverterList;             // of the table, in the order of matching
       int storeHtmlWidget(json_t* obj, std::string& error);
 
       // devices of the DHCP server dnsmasq (dnsmasq.c, setup page 'dnsmasq')
@@ -1214,6 +1230,7 @@ class HomeCtl : public cWebInterface, public Service
       cDbTable* tableGpsTourEvents {};
       cDbTable* tableGpsTrips {};
       cDbTable* tableDnsmasqHosts {};
+      cDbTable* tableMqttConverters {};
       cDbTable* tableActivities {};
       cDbTable* tableActivityTracks {};
       cDbTable* tableSchemaConf {};
@@ -1255,6 +1272,7 @@ class HomeCtl : public cWebInterface, public Service
       cDbStatement* selectGpsStandaloneEvents {};
       cDbStatement* selectGpsTrips {};
       cDbStatement* selectDnsmasqHosts {};
+      cDbStatement* selectAllMqttConverters {};
       cDbStatement* selectGpsTourSamples {};
       cDbStatement* selectActivities {};
       cDbStatement* selectActivityTrackIds {};
@@ -1362,7 +1380,7 @@ class HomeCtl : public cWebInterface, public Service
       std::string arduinoTopic;
 
       std::map<std::string,std::string> commandTopicsMap; // like "VIC":"homectld2mqtt/victron/in"
-      std::map<std::string,uint> mqttConverters;
+      std::map<std::string,uint> mqttConverterCalls;          // '<id>:<topic>' -> call count
 
       // Zigbee (zigbee.c)
 

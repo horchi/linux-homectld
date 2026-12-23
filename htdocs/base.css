@@ -3167,7 +3167,19 @@ table.tableMultiCol td
     box-sizing: content-box;
 }
 
-.widgetContainer.freeSetup             /* the cells */
+.widgetContainer.flowSetup             /* the layouts 'flex' and 'grid' */
+{
+    position: relative;
+    background-position: calc(50% + var(--freeCellW) / 2) 0px;      /* their rows are centered */
+}
+
+.widgetContainer.flowSetup > div[data-dragtype="widget"]
+{
+    position: relative;
+}
+
+.widgetContainer.freeSetup,            /* the cells */
+.widgetContainer.flowSetup
 {
     background-image: linear-gradient(to right, rgba(128,128,128,.25) 1px, transparent 1px),
                       linear-gradient(to bottom, rgba(128,128,128,.25) 1px, transparent 1px);
@@ -3178,6 +3190,7 @@ table.tableMultiCol td
 .widgetContainer.freeSetup iframe      { pointer-events: none; }
 .widgetContainer.freeSetup .widget-title { touch-action: none; }
 
+.widgetContainer.flowSetup > div[data-dragtype="widget"]:not([data-linefeed])::after,
 .widgetContainer.freeSetup > div:not(.freeTarget)::after     /* corner to change the size */
 {
     content: '';
@@ -3205,11 +3218,25 @@ table.tableMultiCol td
 
 .widgetContainer > div.freeTarget
 {
-    z-index: 10;
+    position: absolute;
+    box-sizing: content-box;
+    z-index: 30;
     background: none;
     outline: 2px dashed var(--orange);
     outline-offset: -2px;
     pointer-events: none;
+}
+
+.widgetContainer > div.freeTarget[data-size]::before     /* the new size */
+{
+    content: attr(data-size);
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    padding: 1px 6px;
+    color: black;
+    background: var(--orange);
+    white-space: nowrap;
 }
 
 .widget

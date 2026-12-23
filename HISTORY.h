@@ -5,7 +5,7 @@
  *
  */
 
-#define _VERSION     "0.1.116"
+#define _VERSION     "0.1.117"
 #define VERSION_DATE "23.12.2026"
 
 #ifdef GIT_REV
@@ -16,6 +16,9 @@
 
 /*
  * ----------------------------------------
+
+2026-12-23: version 0.1.117
+    - added:  dashboard setup: raster and widget size by mouse also for the layouts 'Fließend' and 'Raster'
 
 2026-12-23: version 0.1.116
     - change: dashboard layout 'Frei': widgets centered in the window, smaller only if the space is needed

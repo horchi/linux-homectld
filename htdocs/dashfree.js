@@ -515,10 +515,78 @@ function freeCloseGaps()                // move all widgets up as far as possibl
 }
 
 //***************************************************************************
+// The layouts 'flex' and 'grid': raster and change of the size in the setup mode
+//   (the place results of the order of the widgets, moved by dragWidget() / dropWidget())
+//***************************************************************************
+
+// size [px] of a quarter widget incl. its margin, see initWidget()
+
+function flowCellSize()
+{
+   return { 'w' : gridColumnWidth() / 2,
+            'h' : (freeCssNumber('--widgetHeightBase', freeNormalSize) * 2 * freeHeightFactor() + freeGap) / freeUnit };
+}
+
+function flowRaster()
+{
+   let cell = flowCellSize();
+
+   $('#widgetContainer')
+      .toggleClass('flowSetup', setupMode ? true : false)
+      .css('--freeCellW', cell.w + 'px')
+      .css('--freeCellH', cell.h + 'px');
+}
+
+function flowSizeStart(elem, key)   // returns the additional data of the drag
+{
+   let cell = flowCellSize();
+   let size = freeSize(dashboards[actDashboard].widgets[key], 1000);
+
+   elem.setAttribute('draggable', false);          // not the drag and drop of the browser
+
+   return { ...cell, 'size' : size, 'max' : Math.max(1, Math.floor(elem.parentElement.clientWidth / cell.w)) };
+}
+
+// the frame shows the new size, the widgets are arranged on releasing it
+
+function flowSizeUpdate()
+{
+   let d = freeDrag;
+   let dw = Math.round((d.x - d.startX) / d.flow.w);
+   let dh = Math.round((d.y - d.startY + $('#container').scrollTop() - d.scroll) / d.flow.h);
+   let p = { 'w' : dw ? Math.max(1, Math.min(d.flow.max, d.flow.size.w + dw)) : d.flow.size.w,
+             'h' : Math.max(1, d.flow.size.h + dh) };
+
+   d.target = p;
+
+   $('.freeTarget')
+      .attr('data-size', freeSizeText(p))
+      .css({ 'left' : d.elem.offsetLeft - 2 + 'px', 'top' : d.elem.offsetTop - 2 + 'px',      // without the margin
+             'width' : p.w * d.flow.w - freeGap + 'px', 'height' : p.h * d.flow.h - freeGap + 'px' });
+}
+
+function flowSizeEnd(d, store)
+{
+   let widget = dashboards[actDashboard] ? dashboards[actDashboard].widgets[d.key] : null;
+
+   if (!store || !widget || !d.target || (d.target.w == d.flow.size.w && d.target.h == d.flow.size.h))
+      return;
+
+   widget.widthfactor = d.target.w / freeUnit;
+   widget.heightfactor = d.target.h / freeUnit;
+   freeStore({});
+}
+
+//***************************************************************************
 // Move and resize (setup mode)
 //   mouse: the whole widget, touch: only its title (the page has to be scrollable)
-//   the corner at the bottom right changes the size
+//   the corner at the bottom right changes the size (all layouts)
 //***************************************************************************
+
+function freeSizeText(p)
+{
+   return (p.w / freeUnit).toLocaleString() + ' x ' + (p.h / freeUnit).toLocaleString();
+}
 
 function freeInitDrag(container)
 {
@@ -526,12 +594,17 @@ function freeInitDrag(container)
    container.addEventListener('pointermove', freePointerMove);
    container.addEventListener('pointerup', function() { freeDragEnd(true); });
    container.addEventListener('pointercancel', function() { freeDragEnd(false); });
-   container.addEventListener('dragstart', function(e) { e.preventDefault(); });
+   container.addEventListener('dragstart', function(e) { if (layout == 'free' || freeDrag) e.preventDefault(); });
 }
 
 function freePointerDown(e)
 {
-   if (!setupMode || free.compact || freeDrag || !e.isPrimary || e.button != 0)
+   let flow = layout != 'free';
+
+   if (freeDrag && !freeDrag.active)       // released outside of the container
+      freeDragEnd(false);
+
+   if (!setupMode || (!flow && free.compact) || freeDrag || !e.isPrimary || e.button != 0)
       return;
 
    let elem = e.target.closest('#widgetContainer > div');
@@ -543,12 +616,16 @@ function freePointerDown(e)
    let r = elem.getBoundingClientRect();
    let resize = r.right - e.clientX < 22 && r.bottom - e.clientY < 22;
 
-   if (!free.pos[key] || (e.pointerType != 'mouse' && !resize && !e.target.closest('.widget-title')))
+   if (flow && (!resize || elem.dataset.dragtype != 'widget' || elem.dataset.linefeed || !dashboards[actDashboard].widgets[key]))
+      return;
+
+   if (!flow && (!free.pos[key] || (e.pointerType != 'mouse' && !resize && !e.target.closest('.widget-title'))))
       return;
 
    freeDrag = { 'elem' : elem, 'key' : key, 'resize' : resize, 'active' : false, 'pointerId' : e.pointerId,
                 'startX' : e.clientX, 'startY' : e.clientY, 'x' : e.clientX, 'y' : e.clientY,
-                'scroll' : $('#container').scrollTop(), 'rect' : freeRect(free.pos[key]), 'pos' : free.pos, 'target' : null };
+                'scroll' : $('#container').scrollTop(), 'target' : null,
+                ...(flow ? { 'flow' : flowSizeStart(elem, key) } : { 'rect' : freeRect(free.pos[key]), 'pos' : free.pos }) };
 }
 
 function freePointerMove(e)
@@ -585,6 +662,9 @@ function freeKeyDown(e)
 
 function freeDragUpdate()
 {
+   if (freeDrag.flow)
+      return flowSizeUpdate();
+
    let d = freeDrag;
    let old = free.pos[d.key];
    let dx = d.x - d.startX;
@@ -631,6 +711,9 @@ function freeDragUpdate()
 
    let r = freeRect(p);
 
+   if (d.resize)
+      $('.freeTarget').attr('data-size', freeSizeText(p));
+
    for (let name in r)
       $('.freeTarget').css(name, r[name] + 'px');
 
@@ -672,6 +755,9 @@ function freeDragEnd(store)
 
    freeDrag = null;
 
+   if (d && d.flow)
+      d.elem.setAttribute('draggable', true);
+
    if (!d || !d.active)
       return;
 
@@ -687,6 +773,9 @@ function freeDragEnd(store)
    $('#widgetContainer').removeClass('freeDragging');
    $(d.elem).removeClass('freeDragged');
    $(d.button).removeAttr('drop-active');
+
+   if (d.flow)
+      return flowSizeEnd(d, store);
 
    if (store && d.button) {
       let widget = dashboards[actDashboard].widgets[d.key];

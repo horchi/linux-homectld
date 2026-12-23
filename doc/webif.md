@@ -57,10 +57,12 @@ The option `Layout` of the dashboard (setup mode, pencil of the dashboard):
   narrower window first the blank space at the left and right gets smaller, then the widgets. On changing to `Frei`
   the actual arrangement is taken over.
 
+The setup mode shows the raster (a cell is a quarter widget), in all layouts the size of a widget is changed by
+dragging its corner at the bottom right.
+
 Arrange the widgets of `Frei` in the setup mode, in steps of a quarter widget:
 
 - move: drag the widget (touch: its title), a widget of the same size changes the place, others move down
-- size: drag the corner at the bottom right
 - other dashboard: drag the widget on its button
 - `Esc` cancels, the button with the arrow closes the gaps (all widgets move up)
 

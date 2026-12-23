@@ -280,7 +280,6 @@ function initDashboard(update = false)
    }
    else if (layout == 'free') {
       $('#widgetContainer').addClass('freeLayout');
-      freeInitDrag(document.getElementById('widgetContainer'));
       resizeDashboard();                // calculates the places, before the widgets are created
       clearTimeout(freeResizeTimer);    // they are drawn below
    }
@@ -291,6 +290,8 @@ function initDashboard(update = false)
       $('#widgetContainer').css('align-content', 'start');
       $('#widgetContainer').css('align-items', 'start');
    }
+
+   freeInitDrag(document.getElementById('widgetContainer'));
 
    // swipe/slide dashboard page
 
@@ -577,10 +578,13 @@ function resizeDashboard()
 
    $("#container").height($(window).outerHeight() - getTotalHeightOf('menu') - getTotalHeightOf('dashboardMenu') - getTotalHeightOf('footer') - sab - space);
 
+   if (layout == 'free')
+      freeResized();
+   else
+      flowRaster();
+
    if (layout == 'grid')
       layoutGrid();
-   else if (layout == 'free')
-      freeResized();
 }
 
 // layout 'grid': a column is a quarter of a widget of width 1 incl. its margin (see initWidget()), the
@@ -1311,7 +1315,7 @@ function initWidget(key, widget, fact)
                .css('grid-column', '1 / -1')
                .css('grid-row', 'span 1')
                .css('flex-basis', '100%')
-               .css('height', setupMode || (!isEmpty(title) && title != ' ') ? '40px' : '0px')
+               .css('height', setupMode ? flowCellSize().h + 'px' : (!isEmpty(title) && title != ' ') ? '40px' : '0px')
                .css('padding', '0px')
                .css('align-content', 'center')
                .css('margin', '0px');

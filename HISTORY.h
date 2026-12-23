@@ -5,7 +5,7 @@
  *
  */
 
-#define _VERSION     "0.1.115"
+#define _VERSION     "0.1.116"
 #define VERSION_DATE "23.12.2026"
 
 #ifdef GIT_REV
@@ -16,6 +16,9 @@
 
 /*
  * ----------------------------------------
+
+2026-12-23: version 0.1.116
+    - change: dashboard layout 'Frei': widgets centered in the window, smaller only if the space is needed
 
 2026-12-23: version 0.1.115
     - added:  kiosk mode 4: without menu and dashboard bar

@@ -53,8 +53,9 @@ The option `Layout` of the dashboard (setup mode, pencil of the dashboard):
 - `Fließend`: row by row, a higher widget makes its whole row higher
 - `Raster`: a higher widget spans rows, the widgets beside fill them
 - `Frei`: every widget has its own position. `Widgets pro Zeile` sets how many widgets of width 1 fit side by side,
-  they always fill the whole width - the arrangement is the same on all displays. On changing to `Frei` the actual
-  arrangement is taken over.
+  the arrangement is the same on all displays. The area used by the widgets is centered (not in the setup mode), in a
+  narrower window first the blank space at the left and right gets smaller, then the widgets. On changing to `Frei`
+  the actual arrangement is taken over.
 
 Arrange the widgets of `Frei` in the setup mode, in steps of a quarter widget:
 

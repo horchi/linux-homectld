@@ -22,6 +22,7 @@ kiosk   - start in kiosk mode:
 // 1 - without menu, big dash symbols,    use kiosk-widget-height-factor
 // 2 - with menu,    big dash symbols,    use kiosk-widget-height-factor
 // 3 - with menu,    big dash symbols,    use normal-widget-height-factor
+// 4 - like 1 but without the dashboard bar (to show a single dashboard, see parameter dash)
 
 The big dash symbols can also be enabled permanently by the config option
 'Große Dashboard Symbole' (Setup -> Konfiguration -> WEB Interface), the URL parameter kiosk has priority.
@@ -45,6 +46,26 @@ page settings per icon, after an update of homectld delete and re-add the icon i
 
 ## First steps with the WEB interface
 
+### Layout of a dashboard
+
+The option `Layout` of the dashboard (setup mode, pencil of the dashboard):
+
+- `Fließend`: row by row, a higher widget makes its whole row higher
+- `Raster`: a higher widget spans rows, the widgets beside fill them
+- `Frei`: every widget has its own position. `Widgets pro Zeile` sets how many widgets of width 1 fit side by side,
+  they always fill the whole width - the arrangement is the same on all displays. On changing to `Frei` the actual
+  arrangement is taken over.
+
+Arrange the widgets of `Frei` in the setup mode, in steps of a quarter widget:
+
+- move: drag the widget (touch: its title), a widget of the same size changes the place, others move down
+- size: drag the corner at the bottom right
+- other dashboard: drag the widget on its button
+- `Esc` cancels, the button with the arrow closes the gaps (all widgets move up)
+
+On small displays (phone) the widgets are arranged automatically in the same order and can't be moved. Spacers
+`Zeilenumbruch` / `Zentrieren` without title aren't shown, they are only needed by the other layouts.
+
 ### To enable some sensors
 
 1. Log in to the web interface
@@ -57,6 +78,10 @@ dish: a click starts a monitor which reads `dvb-fe-tool --femon` (package `dvb-t
 lock, signal level and C/N about once per second as the text of the widget (type SymbolText), a
 second click or 30 minutes stop it. The adapter number is the argument of the sensor (IO setup,
 default 0); a lock and the C/N need a tuned frontend, e.g. a running stream of minisatip.
+
+A script can offer a selection for the widget type Choice: it reports `"kind":"text"`, the actual value as `text`
+and the comma separated `choices`. On a selection it is called with the command `switch` and the selected value
+as 5th argument (only values of `choices` are accepted).
 
 Some sensor categories are only available once the corresponding interface service has been activated and is running.
 You can implement this interface service yourself using C/C++, Python, a shell script, and many other languages.

@@ -474,7 +474,7 @@ class HomeCtl : public cWebInterface, public Service
       const char* lookupCommandTopic(const char* type, int address);
       bool checkRights(long client, Event event, json_t* oObject);
       virtual bool onCheckRights(long client, Event event, uint rights) { return false; }
-      int callScript(int addr, const char* command);
+      int callScript(int addr, const char* command, const char* value = nullptr);
       int switchCommand(const std::string& type, int addr, const std::string& action, const char* topic, const char* value = nullptr);
 
       static bool isInTimeRange(const std::vector<Range>* ranges, time_t t);

@@ -9,6 +9,7 @@
  */
 
 var currentRequest = null;
+var chartFollow = true;         // the shown range ends 'now' and moves on with the refresh
 var lastChartData = null;       // zum Neuzeichnen nach Änderung der Achsen-Einstellungen
 var chartPalette = ['#3498db','#f39c12','#2ecc71','#e74c3c','#9b59b6','#1abc9c','#e67e22','#ec407a','#f1c40f','#95a5a6','#00bcd4'];
 
@@ -95,9 +96,12 @@ function drawCharts(dataObject)
          '</div>';
 
       $('#chartSelFilter').val(localStorage.getItem(storagePrefix + 'chartFilter') || '');
-
-      document.getElementById("chartStart").valueAsDate = theChartStart;
    }
+
+   var startInput = document.getElementById("chartStart");
+
+   if (document.activeElement != startInput)       // not while typing
+      startInput.valueAsDate = theChartStart;
 
    root = document.getElementById("chartCanvas");
 
@@ -770,11 +774,20 @@ function refresh()
       return;
    }
 
-   if (currentRequest) {
-      console.log("do refresh", JSON.stringify(currentRequest, undefined, 4));
-      socket.send({ "event" : "chartdata", "object" : currentRequest });
-      showProgressDialog();
-   }
+   var sensors = currentRequest ? currentRequest.sensors : config.chartSensors;
+   var now = new Date();
+
+   // a range which ended 'now' moves on, a range of the past stays
+
+   if (chartFollow && chartAddDays(new Date(theChartStart.getTime()), theChartRange).getTime() < now.getTime())
+      theChartStart = chartAddDays(now, -theChartRange);
+
+   var jsonRequest = {};
+   prepareChartRequest(jsonRequest, sensors, theChartStart, theChartRange, "chart");
+   currentRequest = jsonRequest;
+   console.log("do refresh", JSON.stringify(currentRequest, undefined, 4));
+   socket.send({ "event" : "chartdata", "object" : currentRequest });
+   showProgressDialog();
 }
 
 function sameSensors(a, b)
@@ -882,7 +895,7 @@ function chartSelect(action)
    else if (action == "range") {
       // reichte die Anzeige (bis auf eine Stunde) bis jetzt, bleibt das Ende auf 'jetzt' und der Start wandert mit
 
-      if (chartAddDays(new Date(theChartStart.getTime()), lastRange).getTime() >= now.getTime() - 60*60*1000)
+      if (chartFollow || chartAddDays(new Date(theChartStart.getTime()), lastRange).getTime() >= now.getTime() - 60*60*1000)
          theChartStart = chartAddDays(new Date(now.getTime()), -theChartRange);
    }
    else if (action == "choice")
@@ -891,6 +904,11 @@ function chartSelect(action)
       theChartStart = new Date(document.getElementById("chartStart").value);
    else
       console.log("chartSelect(" + action + ")");
+
+   // the refresh moves the range on, if it reaches (up to one hour) until now; 'choice' doesn't change the range
+
+   if (action != "choice")
+      chartFollow = chartAddDays(new Date(theChartStart.getTime()), theChartRange).getTime() >= Date.now() - 60*60*1000;
 
    // console.log("sensors:  '" + sensors + "'" + ' Range:' + theChartRange);
 

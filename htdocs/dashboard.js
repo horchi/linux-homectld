@@ -12,6 +12,7 @@
 //   'flex' - row by row (flex-wrap), a higher widget makes its whole row higher
 //   'grid' - grid of half widget units, a higher widget spans rows, the widgets beside fill them
 //            (the widgets keep the sizes of 'flex', the grid only places them)
+//   'free' - each widget at its own position, over the whole width (dashfree.js)
 
 var layout = 'flex';
 
@@ -109,6 +110,7 @@ function initDashboard(update = false)
    scrollRestoreUntil = Date.now() + 1000;
 
    initLongTouch();
+   freeDragEnd(false);
 
    for (const gkey in dashboardGauges) {
       if (dashboardGauges.hasOwnProperty(gkey)) {
@@ -123,6 +125,7 @@ function initDashboard(update = false)
    if (!update) {
       $('#container').removeClass('hidden');
       $('#dashboardMenu').removeClass('hidden gpsToolbar gpsToolbarBig');
+      $('#dashboardMenu').toggleClass('hidden', kioskMode == 4 && !setupMode);
       $('#dashboardMenu').empty();
    }
 
@@ -243,6 +246,13 @@ function initDashboard(update = false)
                          .css('font-size', 'x-large')
                          .click(function() { addWidget(); })
                         )
+                 .append(dashboards[actDashboard] && dashboards[actDashboard].options && dashboards[actDashboard].options.layout == 'free' ?
+                         $('<button></button>')
+                         .addClass('rounded-border buttonDashboard buttonDashboardTool')
+                         .addClass('mdi mdi-arrow-collapse-up')
+                         .attr('title', 'Lücken schließen (alle Widgets nach oben schieben)')
+                         .click(function() { freeCloseGaps(); }) : null
+                        )
                 );
    }
 
@@ -259,7 +269,7 @@ function initDashboard(update = false)
               .addClass('widgetContainer'));
 
    let dashOptions = dashboards[actDashboard] ? dashboards[actDashboard].options : null;
-   layout = dashOptions && dashOptions.layout == 'grid' ? 'grid' : 'flex';
+   layout = dashOptions && ['grid', 'free'].includes(dashOptions.layout) ? dashOptions.layout : 'flex';
 
    if (dashOptions && parseInt(dashOptions.widgetRadius) > 0)          // rounded corners of the widgets
       $('#widgetContainer').css('--widgetRadius', parseInt(dashOptions.widgetRadius) + 'px');
@@ -267,6 +277,12 @@ function initDashboard(update = false)
    if (layout == 'flex') {
       $('#widgetContainer').css('display', 'flex');
       $('#widgetContainer').css('flex-wrap', 'wrap');
+   }
+   else if (layout == 'free') {
+      $('#widgetContainer').addClass('freeLayout');
+      freeInitDrag(document.getElementById('widgetContainer'));
+      resizeDashboard();                // calculates the places, before the widgets are created
+      clearTimeout(freeResizeTimer);    // they are drawn below
    }
    else {
       $('#widgetContainer').css('display', 'grid');
@@ -563,15 +579,17 @@ function resizeDashboard()
 
    if (layout == 'grid')
       layoutGrid();
+   else if (layout == 'free')
+      freeResized();
 }
 
-// layout 'grid': a column is half a widget of width 1 incl. its margin (see initWidget()), the
+// layout 'grid': a column is a quarter of a widget of width 1 incl. its margin (see initWidget()), the
 // rows size by the widgets (fixed heights like 'flex'), a linefeed spacer is a thin row
 
 function layoutGrid()
 {
-   let colWidth = gridColumnWidth();
-   let colCount = Math.max(1, Math.floor($('#container').innerWidth() / colWidth));
+   let colWidth = gridColumnWidth() / 2;
+   let colCount = Math.max(1, Math.floor($('#container').innerWidth() / colWidth / 2)) * 2;      // whole half widgets
 
    $('#widgetContainer').css('grid-template-columns', 'repeat(' + colCount + ', ' + colWidth + 'px)');
 
@@ -640,12 +658,12 @@ function layoutGridLater()
    }, 0);
 }
 
-// width of a grid column (layout 'grid'): half of a widget of width 1 incl. its margin
+// half of a widget of width 1 incl. its margin (two columns of the layout 'grid')
 
 function gridColumnWidth()
 {
    const marginWidth = 3 *2;
-   const useKioskHeight = kioskMode == 1 || kioskMode == 2;
+   const useKioskHeight = kioskMode == 1 || kioskMode == 2 || kioskMode == 4;
    let style = getComputedStyle(document.documentElement);
    let widgetWidthBase = parseFloat(style.getPropertyValue('--widgetWidthBase'));
    let kioskFactor = 1;
@@ -849,7 +867,7 @@ function initWidget(key, widget, fact)
       widget.unit = fact.unit;
 
    const marginWidth = 3 *2;
-   const useKioskHeight = kioskMode == 1 || kioskMode == 2;
+   const useKioskHeight = kioskMode == 1 || kioskMode == 2 || kioskMode == 4;
    let root = document.getElementById("widgetContainer");
    let id = 'div_' + key;
    let elem = document.getElementById(id);
@@ -896,14 +914,14 @@ function initWidget(key, widget, fact)
    elem.innerHTML = '';
 
    if (layout == 'grid') {
-      // spans in half widget units, the columns get limited by resizeDashboard()
+      // spans in quarter widget units, the columns get limited by resizeDashboard()
 
       let widthFactor = widget.widthfactor != null ? parseFloat(widget.widthfactor) : 1;
       let heightFactor = widget.heightfactor != null ? parseFloat(widget.heightfactor) : 1;
 
-      elem.dataset.colspan = Math.max(1, Math.round(widthFactor * 2));
+      elem.dataset.colspan = Math.max(1, Math.round(widthFactor * 4));
       $(elem).css('grid-column', 'span ' + elem.dataset.colspan);
-      $(elem).css('grid-row', 'span ' + Math.max(1, Math.round(heightFactor * 2)));
+      $(elem).css('grid-row', 'span ' + Math.max(1, Math.round(heightFactor * 4)));
       layoutGridLater();
    }
 
@@ -925,7 +943,9 @@ function initWidget(key, widget, fact)
       // console.log("widget", key, "width", elem.style.width, "widgetWidthBase", widgetWidthBase, "widthFactor", widthFactor);
    }
 
-   if (setupMode && (widget.widgettype < 900 || widget.widgettype == null)) {
+   if (layout == 'free')
+      freeInitWidget(key, widget);      // place and size
+   else if (setupMode && (widget.widgettype < 900 || widget.widgettype == null)) {
       elem.setAttribute('draggable', true);
       elem.dataset.droppoint = true;
       elem.dataset.dragtype = 'widget';
@@ -1282,7 +1302,7 @@ function initWidget(key, widget, fact)
          // the widgets behind it up to the next linefeed are centered in their rows (layout 'grid',
          // gridCenterRows(); the rows of 'flex' are centered anyway by the container)
 
-         if (widget.linefeed) {
+         if (widget.linefeed && layout != 'free') {
             elem.removeAttribute('data-colspan');   // whole row, not limited by resizeDashboard()
             elem.dataset.linefeed = '1';
             if (widget.center)
@@ -1506,9 +1526,10 @@ function initWindy(key, widget, fact)
 
    // special - use the whole width and self adjusted height
 
+   if (layout != 'free')
+      $(elem).css('height', '').css('width', '');
+
    $(elem)
-      .css('height', '')
-      .css('width', '')
       .append($('<div></div>')
               .html(html));
 }

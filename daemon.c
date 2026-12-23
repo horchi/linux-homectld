@@ -880,9 +880,11 @@ int HomeCtl::initScripts()
 
 //***************************************************************************
 // Call Script
+//   command 'switch' - selection of a 'Choice' widget, the value (one of the choices
+//   reported by the script) is passed as 5th argument
 //***************************************************************************
 
-int HomeCtl::callScript(int addr, const char* command)
+int HomeCtl::callScript(int addr, const char* command, const char* value)
 {
    if (commandThreads.find(addr) != commandThreads.end())
    {
@@ -904,11 +906,30 @@ int HomeCtl::callScript(int addr, const char* command)
       return fail;
    }
 
+   std::string valueArgument;
+
+   if (value)
+   {
+      // the value is sent by the client and the command is executed by a shell (as root),
+      //  therefore only the choices of the script are accepted
+
+      const auto choices {split(tableValueFacts->getStrValue("CHOICES"), ',')};
+
+      if (isEmpty(value) || strchr(value, '\'') || std::find(choices.begin(), choices.end(), value) == choices.end())
+      {
+         tell(eloAlways, "Error: Script 'SC:0x%02x', ignoring '%s' with unknown value '%s'", addr, command, value);
+         tableValueFacts->reset();
+         return fail;
+      }
+
+      valueArgument = std::string(" '") + value + "'";
+   }
+
    char* cmd {};
    const char* arguments {sensors["SC"][addr].script.c_str()};
 
-   asprintf(&cmd, "%s/scripts.d/%s %s %d 'mqtt://%s/%s' '%s'", confDir, tableValueFacts->getStrValue("NAME"),
-            command, addr, mqttUrlPlain, INSTANCE "2mqtt/scripts", arguments);
+   asprintf(&cmd, "%s/scripts.d/%s %s %d 'mqtt://%s/%s' '%s'%s", confDir, tableValueFacts->getStrValue("NAME"),
+            command, addr, mqttUrlPlain, INSTANCE "2mqtt/scripts", arguments, valueArgument.c_str());
 
    tell(eloScript, "Script: Calling '%s' ..", cmd);
    int result {executeCommandAsync(addr, cmd)};
@@ -917,7 +938,7 @@ int HomeCtl::callScript(int addr, const char* command)
 
    tableValueFacts->reset();
 
-   if (result == success && strstr("start|stop|toggle", command))
+   if (result == success && strstr("start|stop|toggle|switch", command))
    {
       sensors["SC"][addr].working = true;
 
@@ -2110,9 +2131,7 @@ int HomeCtl::addValueFact(int addr, const char* type, int factor, const char* na
    // um dann in der daruf folgenden Schleife aktualisiert zu werden, daher ist hier
    // ein update nötig!
 
-   // already exist, update ...
-
-   tableValueFacts->clearChanged();
+   // already exist, update (no clearChanged() here, the choices are already set above) ...
 
    tableValueFacts->setValue("NAME", name);
    tableValueFacts->setValue("TITLE", title);

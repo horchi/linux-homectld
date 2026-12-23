@@ -61,6 +61,7 @@ var kioskMode = null;    // 0 - with menu,    normal dash symbols, normal-widget
                          // 1 - without menu, big dash symbols,    kiosk-widget-height
                          // 2 - with menu,    big dash symbols,    kiosk-widget-height
                          // 3 - with menu,    big dash symbols,    normal-widget-height
+                         // 4 - like 1 but without the dashboard bar
 
 var heightFactor = null;
 var sab = 0;             // env(safe-area-inset-bottom)
@@ -1368,7 +1369,7 @@ function mainNavApplyStates()
 
 function prepareMenu()
 {
-   if (kioskMode == 1) {
+   if (kioskMode == 1 || kioskMode == 4) {
       $('#menu').css('height', '0px');
       $('#menu').css('padding', '0px');
       $('#dashboardMenu').css('margin', '2px');

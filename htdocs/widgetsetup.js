@@ -654,7 +654,7 @@ function widgetSetup(key, hasp)
          if (widget.widthfactor == null)
             widget.widthfactor = 1;
 
-         for (var w = 1; w <= 4.0; w += 0.5)
+         for (var w = 0.25; w <= Math.max(8.0, widget.widthfactor); w += 0.25)
             $('#widthfactor').append($('<option></option>')
                                      .val(w)
                                      .html(w)
@@ -663,7 +663,7 @@ function widgetSetup(key, hasp)
          if (widget.heightfactor == null)
             widget.heightfactor = 1;
 
-         for (var h = 0.5; h <= 4.0; h += 0.5)
+         for (var h = 0.25; h <= Math.max(8.0, widget.heightfactor); h += 0.25)
             $('#heightfactor').append($('<option></option>')
                                      .val(h)
                                       .html(h)
@@ -989,10 +989,27 @@ function dashboardSetup(did)
                                           .addClass('rounded-border inputSetting')
                                           .attr('id', 'dashLayout')
                                           .attr('title', 'Fließend: Zeile für Zeile, ein höheres Widget macht seine ganze Zeile höher\n' +
-                                                'Raster: ein höheres Widget belegt mehrere Reihen, die Widgets daneben füllen sie auf')
+                                                'Raster: ein höheres Widget belegt mehrere Reihen, die Widgets daneben füllen sie auf\n' +
+                                                'Frei: im Setup mit der Maus beliebig anordnen (verschieben, Größe an der Ecke rechts unten)')
                                           .append($('<option></option>').val('flex').html('Fließend'))
                                           .append($('<option></option>').val('grid').html('Raster'))
-                                          .val(dashboards[dashboardId].options.layout == 'grid' ? 'grid' : 'flex')
+                                          .append($('<option></option>').val('free').html('Frei'))
+                                          .val(['grid', 'free'].includes(dashboards[dashboardId].options.layout) ? dashboards[dashboardId].options.layout : 'flex')
+                                          .on('change', function() { $('#dashFreeWidthRow').css('display', $(this).val() == 'free' ? 'flex' : 'none'); })
+                                         )))
+                  .append($('<div></div>')
+                          .attr('id', 'dashFreeWidthRow')
+                          .css('display', dashboards[dashboardId].options.layout == 'free' ? 'flex' : 'none')
+                          .append($('<span></span>')
+                                  .html('Widgets pro Zeile'))
+                          .append($('<span></span>')
+                                  .append($('<input></input>')
+                                          .addClass('rounded-border inputSetting')
+                                          .attr('type', 'number').attr('min', 1).attr('max', 30).attr('step', 0.5)
+                                          .attr('id', 'freewidth')
+                                          .attr('placeholder', 'wie bisher')
+                                          .attr('title', 'Layout Frei: so viele Widgets der Breite 1 passen nebeneinander, sie füllen immer die ganze Breite')
+                                          .val(dashboards[dashboardId].options.freewidth)
                                          )))
                   .append($('<div></div>')
                           .css('display', 'flex')
@@ -1118,7 +1135,13 @@ function dashboardSetup(did)
             $(this).dialog('close');
          },
          'Ok': function () {
+            // change to the layout 'free': start with the actual arrangement
+
+            let freeWidth = Math.min(30, Math.max(0, parseFloat($("#freewidth").val()) || 0));
+            let takenWidth = $("#dashLayout").val() == 'free' ? freeTakeOver(dashboardId) : null;
+
             dashboards[dashboardId].options = {};
+            dashboards[dashboardId].options.freewidth = freeWidth || takenWidth || freeDefaultWidth;
             dashboards[dashboardId].options.widgetRadius = Math.max(0, parseInt($("#widgetRadius").val()) || 0);
             dashboards[dashboardId].options.heightfactor = $("#heightfactor").val();
             dashboards[dashboardId].options.heightfactorKiosk = $("#heightfactorKiosk").val();
@@ -1133,6 +1156,7 @@ function dashboardSetup(did)
             socket.send({ "event" : "storedashboards", "object" : { [dashboardId] : { 'title' : dashboards[dashboardId].title,
                                                                                       'group' : dashboards[dashboardId].group,
                                                                                       'symbol' : dashboards[dashboardId].symbol,
+                                                                                      ...(takenWidth ? { 'widgets' : dashboards[dashboardId].widgets } : {}),
                                                                                       'options' : dashboards[dashboardId].options} } });
             socket.send({ "event" : "forcerefresh", "object" : { 'action' : 'dashboards' } });
             $(this).dialog('close');

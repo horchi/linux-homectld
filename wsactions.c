@@ -537,6 +537,11 @@ int HomeCtl::performToggleIo(json_t* oObject, long client)
       return switchCommand(type, addr, action, topic, state ? "1" : "0");
    }
 
+   // selection of a 'Choice' widget of a script sensor
+
+   if (action == "switch" && strcmp(type, "SC") == 0 && getStringFromJson(oObject, "value"))
+      return callScript(addr, "switch", getStringFromJson(oObject, "value"));
+
    if (action == "toggle" || action == "switch")
       return toggleIo(addr, type);
 

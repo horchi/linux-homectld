@@ -5,8 +5,8 @@
  *
  */
 
-#define _VERSION     "0.1.114"
-#define VERSION_DATE "21.12.2026"
+#define _VERSION     "0.1.115"
+#define VERSION_DATE "23.12.2026"
 
 #ifdef GIT_REV
 #  define VERSION _VERSION "-GIT" GIT_REV
@@ -16,6 +16,15 @@
 
 /*
  * ----------------------------------------
+
+2026-12-23: version 0.1.115
+    - added:  kiosk mode 4: without menu and dashboard bar
+    - change: VDR page: bar with the background of the page heads
+    - added:  dashboard layout 'Frei': free position and size of the widgets by drag and drop
+    - added:  widget width and height in steps of 1/4, up to 8
+    - added:  script sensors: selection by the widget 'Choice' (command 'switch')
+    - bugfix: script sensors: changed choices were not stored
+    - bugfix: chart page: 'Refresh' always reloaded the same time range
 
 2026-12-21: version 0.1.114
     - added:  p4mqttd: MQTT login (-U user, -W password file)

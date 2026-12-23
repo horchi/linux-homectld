@@ -1634,7 +1634,9 @@ table.tableMultiCol td
     width: 100%;
     max-width: 440px;
     margin: 0px auto;
-    padding: 0px 2%;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--setupHeadBackground, var(--widgetBackground));     /* like the page heads, see setupnav.css */
     box-sizing: border-box;
     user-select: none;
     -webkit-user-select: none;
@@ -3150,6 +3152,64 @@ table.tableMultiCol td
     background-color: var(--widgetBackground);
     padding: 1px;
     border-radius: var(--widgetRadius, 0px);      /* per dashboard (setup dialog 'Radius Widgets') */
+}
+
+/* layout 'free' (dashfree.js), the widgets are placed by their position */
+
+.widgetContainer.freeLayout
+{
+    position: relative;
+}
+
+.widgetContainer.freeLayout > div
+{
+    position: absolute;
+    box-sizing: content-box;
+}
+
+.widgetContainer.freeSetup             /* the cells */
+{
+    background-image: linear-gradient(to right, rgba(128,128,128,.25) 1px, transparent 1px),
+                      linear-gradient(to bottom, rgba(128,128,128,.25) 1px, transparent 1px);
+    background-size: var(--freeCellW) var(--freeCellH);
+}
+
+.widgetContainer.freeSetup > div       { cursor: move; user-select: none; -webkit-user-select: none; }
+.widgetContainer.freeSetup iframe      { pointer-events: none; }
+.widgetContainer.freeSetup .widget-title { touch-action: none; }
+
+.widgetContainer.freeSetup > div:not(.freeTarget)::after     /* corner to change the size */
+{
+    content: '';
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    width: 18px;
+    height: 18px;
+    z-index: 5;
+    cursor: nwse-resize;
+    touch-action: none;
+    background: linear-gradient(135deg, transparent 50%, var(--orange) 50%, var(--orange) 60%, transparent 60%,
+                                        transparent 72%, var(--orange) 72%, var(--orange) 82%, transparent 82%);
+}
+
+.widgetContainer.freeDragging > div:not(.freeDragged):not(.freeTarget) { transition: left .15s, top .15s; }
+
+.widgetContainer > div.freeDragged
+{
+    z-index: 20;
+    opacity: .8;
+    pointer-events: none;
+    box-shadow: 0px 6px 16px rgba(0,0,0,.6);
+}
+
+.widgetContainer > div.freeTarget
+{
+    z-index: 10;
+    background: none;
+    outline: 2px dashed var(--orange);
+    outline-offset: -2px;
+    pointer-events: none;
 }
 
 .widget

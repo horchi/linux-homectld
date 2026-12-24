@@ -16,7 +16,7 @@
  *     Schema         (open, a dedicated scheme view of the heating)
  *
  *  A tab is registered by p4RegisterTab({ id, title, show, rights }) in the file of the tab, 'show()' fills
- *  #container. The selected tab is remembered.
+ *  #container. The selected tab is remembered, the URL parameter 'tab' (<id>) selects the first one.
  */
 
 var p4Tabs = [];
@@ -85,5 +85,5 @@ function initP4Page()
 
    try { stored = localStorage.getItem(storagePrefix + 'p4Tab'); } catch (e) { }
 
-   p4SelectTab(p4Tab || stored);
+   p4SelectTab(p4Tab || new URLSearchParams(window.location.search).get('tab') || stored);
 }

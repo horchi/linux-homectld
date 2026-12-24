@@ -1144,6 +1144,7 @@ span > select
     margin: 4px;
     overflow: hidden;
     display: inline-block;
+    vertical-align: top;           /* no gap below (baseline) */
     touch-action: pan-x pan-y;     /* the pinch zooms only the schema (schemaZoomEvents), not the page */
 }
 

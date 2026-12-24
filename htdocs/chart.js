@@ -131,8 +131,9 @@ function drawCharts(dataObject)
          maintainAspectRatio: false,
          animation: { duration: 300 },
          tooltips: {
-            mode: "index",
+            mode: "chartTime",                  // siehe Chart.Interaction.modes.chartTime
             intersect: false,
+            itemSort: function(a, b) { return a.datasetIndex - b.datasetIndex; },
             backgroundColor: tipBackground,
             titleFontColor: fontColor,
             bodyFontColor: fontColor,
@@ -147,6 +148,10 @@ function drawCharts(dataObject)
 
             filter: function(item, d) { return !hasLines || d.datasets[item.datasetIndex].logical != 'text'; },
             callbacks: {
+               title: function() {
+                  var time = tooltipTime(this);
+                  return time != null ? moment(time).format('dd DD.MM.YYYY HH:mm') : '';
+               },
                afterBody: function(items, d) {
                   if (!hasLines)
                      return [];
@@ -168,12 +173,12 @@ function drawCharts(dataObject)
                   if (ds.logical == 'duty')
                      return ' ' + ds.label + ': ' + Math.round(item.yLabel * 100) + ' % an';
                   return ' ' + ds.label + ': ' + item.yLabel.toLocaleString(undefined, { maximumFractionDigits: 2 })
-                     + (ds.unit ? ' ' + ds.unit : '');
+                     + (ds.unit ? ' ' + ds.unit : '') + tooltipTimeHint(this, ds.data[item.index]);
                }
             }
          },
          hover: {
-            mode: "index",
+            mode: "chartTime",
             intersect: false
          },
          legend: {
@@ -193,7 +198,6 @@ function drawCharts(dataObject)
                distribution: "linear",
                display: true,
                time: {
-                  tooltipFormat: 'dd DD.MM.YYYY HH:mm',      // Tooltip-Titel
                   displayFormats: {
                      millisecond: 'HH:mm:ss',
                      second: 'HH:mm:ss',
@@ -649,8 +653,83 @@ function tooltipTime(tooltip)
    if (!chart || !active || !active.length)
       return null;
 
-   return chart.scales['x-axis-0'].getValueForPixel(active[0]._view.x).valueOf();
+   return moment(chart.data.datasets[active[0]._datasetIndex].data[active[0]._index].x).valueOf();
 }
+
+// Raster der Werte des Servers in ms (siehe wsactions.c, performChartData())
+
+function chartStepMs()
+{
+   return (theChartRange > 20 ? 360 : theChartRange > 3 ? 60 : 5) * 60000;
+}
+
+// Zeit des Werts, wenn er nicht vom Fadenkreuz stammt (Lücke in den Samples des Sensors)
+
+function tooltipTimeHint(tooltip, point)
+{
+   var time = tooltipTime(tooltip);
+
+   if (time == null || Math.abs(moment(point.x).valueOf() - time) <= chartStepMs())
+      return '';
+
+   return ' (' + moment(point.x).format(moment(point.x).isSame(time, 'day') ? 'HH:mm' : 'DD.MM. HH:mm') + ')';
+}
+
+// Tooltip / Hover der Chart-Seite: je Dataset der Punkt, der zeitlich am nächsten liegt. Der Modus 'index'
+//   nimmt überall den n-ten Punkt, die Sensoren haben aber unterschiedlich viele Samples.
+//   Das erste Element liegt am Zeiger und bestimmt Fadenkreuz und Zeit, Linien die dort noch nicht
+//   oder nicht mehr laufen fehlen im Tooltip
+
+Chart.Interaction.modes.chartTime = function(chart, e)
+{
+   var pointerX = e.native ? e.x : Chart.helpers.getRelativePosition(e, chart).x;
+   var metas = chart._getSortedVisibleDatasetMetas();
+   var isText = function(meta) { return chart.data.datasets[meta.index].logical == 'text'; };
+   var lines = metas.filter(function(meta) { return !isText(meta); });
+
+   var nearest = function(meta, x) {
+      var best = null;
+      meta.data.forEach(function(el) {
+         if (!el._view.skip && (!best || Math.abs(el._view.x - x) < Math.abs(best._view.x - x)))
+            best = el;
+      });
+      return best;
+   };
+
+   // die Text-Bänder nur ohne Linien, ihre Punkte sind die Abschnitte
+
+   var anchor = null;
+
+   (lines.length ? lines : metas).forEach(function(meta) {
+      var el = nearest(meta, pointerX);
+      if (el && (!anchor || Math.abs(el._view.x - pointerX) < Math.abs(anchor._view.x - pointerX)))
+         anchor = el;
+   });
+
+   if (!anchor)
+      return [];
+
+   var timeOf = function(el) { return moment(chart.data.datasets[el._datasetIndex].data[el._index].x).valueOf(); };
+   var time = timeOf(anchor);
+   var elements = [anchor];
+
+   metas.forEach(function(meta) {
+      if (meta.index == anchor._datasetIndex)
+         return;
+
+      var el = nearest(meta, anchor._view.x);
+
+      if (!el)
+         return;
+
+      var outside = el._index == 0 ? timeOf(el) - time : el._index == meta.data.length - 1 ? time - timeOf(el) : 0;
+
+      if (isText(meta) || outside <= chartStepMs())
+         elements.push(el);
+   });
+
+   return elements;
+};
 
 function drawTextLane(c, xScale, ds, y, h, area)
 {

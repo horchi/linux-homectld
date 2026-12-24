@@ -32,6 +32,7 @@ group
 backTime
 page - specify the start page (dashboard, setup, chart, ...)
 dash - specify the start page of the dashboard (dashbord ID)
+tab  - specify the tab of the page p4menu (menu, errors, cmd, pellets, schema)
 
 For example to start in kiosk mode 2
 

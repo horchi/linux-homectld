@@ -169,7 +169,8 @@ function initSchema(schemaData)
    };
 }
 
-// fit the schema into the page keeping the aspect ratio (also enlarged), called after loading the picture and on resize
+// fit the schema into the page keeping the aspect ratio (also enlarged) and center it in the free space of the
+//  other direction, called after loading the picture and on resize
 
 function schemaFit()
 {
@@ -184,7 +185,8 @@ function schemaFit()
    let margin = 8;                                   // margin of the outer box (base.css, schemaScaler)
    let width = box.offsetWidth;                      // the size without the transform
    let height = box.offsetHeight;
-   let scale = Math.min((container.clientWidth - margin) / width, (container.clientHeight - margin) / height);
+   let innerWidth = container.clientWidth - (parseFloat(getComputedStyle(container).paddingLeft) || 0);   // safe area
+   let scale = Math.min((innerWidth - margin) / width, (container.clientHeight - margin) / height);
 
    if (!isFinite(scale) || scale <= 0)
       scale = 1;
@@ -192,8 +194,14 @@ function schemaFit()
    schemaScale = scale * schemaZoom;
    scale = schemaScale;
    box.style.transform = 'scale(' + scale + ')';
-   scaler.style.width = Math.floor(width * scale) + 'px';
-   scaler.style.height = Math.floor(height * scale) + 'px';
+
+   let scaledWidth = Math.floor(width * scale);
+   let scaledHeight = Math.floor(height * scale);
+
+   scaler.style.width = scaledWidth + 'px';
+   scaler.style.height = scaledHeight + 'px';
+   scaler.style.marginLeft = Math.max(margin / 2, Math.floor((innerWidth - scaledWidth) / 2)) + 'px';
+   scaler.style.marginTop = Math.max(margin / 2, Math.floor((container.clientHeight - scaledHeight) / 2)) + 'px';
 }
 
 function dropSValue(event)
@@ -564,13 +572,15 @@ function schemaZoomAt(zoom, clientX, clientY)
 
    let cRect = container.getBoundingClientRect();
    let sRect = scaler.getBoundingClientRect();
-   let offX = sRect.left - cRect.left + container.scrollLeft;      // position of the schema in the scrolled area
-   let offY = sRect.top - cRect.top + container.scrollTop;
    let x = (clientX - sRect.left) / schemaScale;                   // the point in pixel of the picture
    let y = (clientY - sRect.top) / schemaScale;
 
    schemaZoom = Math.min(schemaZoomMax, Math.max(1, zoom));
    schemaFit();
+
+   sRect = scaler.getBoundingClientRect();                         // the margins (centering) depend on the zoom
+   let offX = sRect.left - cRect.left + container.scrollLeft;      // position of the schema in the scrolled area
+   let offY = sRect.top - cRect.top + container.scrollTop;
 
    container.scrollLeft = offX + x * schemaScale - (clientX - cRect.left);
    container.scrollTop = offY + y * schemaScale - (clientY - cRect.top);

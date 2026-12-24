@@ -5,7 +5,7 @@
  *
  */
 
-#define _VERSION     "0.1.117"
+#define _VERSION     "0.1.118"
 #define VERSION_DATE "23.12.2026"
 
 #ifdef GIT_REV
@@ -16,6 +16,11 @@
 
 /*
  * ----------------------------------------
+
+2026-12-23: version 0.1.118
+    - change: schema pages: picture centered in the free space
+    - added:  URL parameter 'tab': start tab of the heating page (p4menu)
+    - bugfix: chart page: tooltip showed values of different times
 
 2026-12-23: version 0.1.117
     - added:  dashboard setup: raster and widget size by mouse also for the layouts 'Fließend' and 'Raster'

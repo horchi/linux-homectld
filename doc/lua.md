@@ -24,6 +24,9 @@ due. A script declaring neither `watch()` nor `every()` is run every 60 seconds.
 only runs on changes of the watched sensors, so a script that also depends on the passing of time (hold
 times, timeouts, runtime counters) has to add an `every()`.
 
+The result of a **CV** script stays valid as long as all watched sensors are valid, even if the script does
+not run because nothing changed. A script that returned `nil` is run again after 60 seconds.
+
 ## Available globals
 
 ### `sensors` — the sensor map

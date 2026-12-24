@@ -1164,6 +1164,7 @@ class HomeCtl : public cWebInterface, public Service
       virtual int commands2Json(json_t* obj);
       static int syslogs2Json(json_t* obj);
       int daemonState2Json(json_t* obj);
+      int checkSensorTimeout(const char* type, uint address);
       int sensor2Json(json_t* obj, const char* type, uint address);
       int sensorValue2Json(json_t* obj, const char* type, uint address);
       static int systemServices2Json(json_t* obj);
@@ -1561,7 +1562,9 @@ class HomeCtl : public cWebInterface, public Service
       std::map<std::string, std::set<std::pair<std::string,int>>> luaDeps;
       std::map<std::string, time_t> luaLastRun;   // last run of the script per sensor, the dependency check compares against it
       std::map<std::string, int> luaEvery;        // every(seconds) of the script: periodic run in its own interval
+      std::set<std::string> luaNoResult;          // scripts whose last run failed or returned nil
       bool luaEveryDue();
+      bool luaSourcesValid(const char* type, uint address);
       std::string luaCurrentKey;
 
       // GPIO

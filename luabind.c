@@ -151,6 +151,35 @@ bool HomeCtl::luaEveryDue()
    return false;
 }
 
+// is the last result of the script still up to date? (all sensors declared by watch() are valid)
+
+bool HomeCtl::luaSourcesValid(const char* type, uint address)
+{
+   char key[100];
+   snprintf(key, sizeof(key), "%s:0x%02x", type, address);
+
+   const auto itDeps = luaDeps.find(key);
+
+   if (itDeps == luaDeps.end() || itDeps->second.empty() || luaNoResult.count(key))
+      return false;
+
+   for (const auto& [wType, wAddr] : itDeps->second)
+   {
+      const auto itType = sensors.find(wType);
+
+      if (itType == sensors.end() || !itType->second.count(wAddr))
+         return false;
+
+      if (wType != "CV")                                // CV: by its flag only, scripts may watch each other
+         checkSensorTimeout(wType.c_str(), wAddr);
+
+      if (!itType->second.at(wAddr).valid())
+         return false;
+   }
+
+   return true;
+}
+
 int HomeCtl::processLua(bool force, bool signal)
 {
    // calculate CV and GPIO(out) sensors by LUA
@@ -239,6 +268,14 @@ int HomeCtl::processLua(bool force, bool signal)
          }
       }
 
+      // CV without result (e.g. a source was invalid): try again, the source may be back with an unchanged value
+
+      if (!update && type == "CV" && luaNoResult.count(key) && time(0) - luaLastRun[key] >= tmeSecondsPerMinute)
+      {
+         tell(eloLua, "LUA: '%s' had no result, trying again", key);
+         update = true;
+      }
+
       // every(seconds) of the script due?
 
       if (!update && luaEvery.count(key) && time(0) - luaLastRun[key] >= luaEvery[key])
@@ -265,11 +302,13 @@ int HomeCtl::processLua(bool force, bool signal)
 
       if (lua.executeExpression(expression.c_str(), arguments, res, luaRef) != success)
       {
+         luaNoResult.insert(key);
          free(key);
          continue;                   // not counted as a run, the next call tries again (first run collects the declarations)
       }
 
       luaLastRun[key] = time(0);
+      luaNoResult.erase(key);
 
       if (luaDeps[key].empty() && !luaEvery.count(key))        // nothing declared -> once a minute
       {
@@ -300,6 +339,8 @@ int HomeCtl::processLua(bool force, bool signal)
       else if (res.type == Lua::tNil)
       {
          tell(eloLua, "LUA: '%s' returned NIL", key);
+         luaNoResult.insert(key);
+         free(key);
          continue;
       }
       else

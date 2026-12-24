@@ -2069,6 +2069,7 @@ int HomeCtl::storeIoSettings(json_t* obj, long client)
       luaLastRun.erase(key);
       luaDeps.erase(key);
       luaEvery.erase(key);
+      luaNoResult.erase(key);
       free(key);
    }
 
@@ -3746,6 +3747,86 @@ int HomeCtl::sensorValue2Json(json_t* obj, const char* type, uint address)
 }
 
 //***************************************************************************
+// Check Sensor Timeout
+//   invalidate the sensor if it is without data for too long,
+//   returns the seconds without data until it is invalid (0 = never)
+//***************************************************************************
+
+int HomeCtl::checkSensorTimeout(const char* type, uint address)
+{
+   // at least one update / 2 minutes!
+   //  #TODO - sensoren sollten ihren intervall und/oder einen timeout anmelden
+   //          Beispiel: sie liefern "nextUpdate" : "<time>"
+   //                    diese wird dann hier zum valid check verwendet
+
+   //  'timeout' - seconds without data until the sensor is invalid (0 = never), info dialog of the WEBIF
+
+   int timeout {0};
+
+   if (strcmp(type, "GPIO") == 0 && sensors[type][address].fct == "out")
+      ;
+   else if (strcmp(type, "SCN") == 0)
+      ;                                  // scenes get data only when started / ended - always valid
+   else if (strcmp(type, "HASP") == 0)
+      ;                                  // valid while the panel is online (LWT, haspUpdateSensor())
+   else if (strcmp(type, "WEA") == 0)
+      ; // valid ist bereits korrekt gesetzt
+   else if (strcmp(type, "SUN") == 0)
+      ;                                  // updated only once a day
+   else if (strcmp(type, "PRES") == 0)
+   {
+      timeout = 5*tmeSecondsPerMinute;   // updated once a minute by the alive check (presenceUpdate())
+
+      if (sensors[type][address].last() < time(0) - timeout)
+         sensors[type][address].invalidate();
+   }
+   else if (isBlind(type))
+      ;
+   else if (strncmp(type, "FH", 2) == 0)
+      ;                                  // free@home: data by events only (websocket), always valid
+   else if (strcmp(type, "DZS") == 0 || strncmp(type, "DZL", 3) == 0)
+   {
+      // measuring sensors - deconzCheckOutdated()
+
+      const std::string& unit {sensors[type][address].unit};
+
+      if (strcmp(type, "DZS") == 0 && isDeconzMeasuring(unit))
+         timeout = deconzMaxAge;
+   }
+   else if (strncmp(type, "P4", 2) == 0)
+   {
+      timeout = 10*tmeSecondsPerMinute;
+
+      if (sensors[type][address].last() < time(0) - timeout)
+         sensors[type][address].invalidate();
+   }
+   else if (strcmp(type, "CV") == 0)
+   {
+      // a script with watch() runs only on changes - an old result stays valid as long as its sources are valid
+
+      timeout = 2*tmeSecondsPerMinute;
+
+      if (sensors[type][address].last() >= time(0) - timeout)
+         ;
+      else if (sensors[type][address].last() && luaSourcesValid(type, address))
+         sensors[type][address].markValid();
+      else
+         sensors[type][address].invalidate();
+   }
+   else if (sensors[type][address].maxAge > 0)
+      timeout = sensors[type][address].maxAge;   // MQTT sensors with 'maxage' (e.g. tpms) - mqttCheckOutdated()
+   else
+   {
+      timeout = 2*tmeSecondsPerMinute;
+
+      if (sensors[type][address].last() < time(0) - timeout)
+         sensors[type][address].invalidate();
+   }
+
+   return timeout;
+}
+
+//***************************************************************************
 // Sensor 2 Json
 //***************************************************************************
 
@@ -3780,61 +3861,10 @@ int HomeCtl::sensor2Json(json_t* obj, const char* type, uint address)
 
    tablePeaks->reset();
 
-   // at least one update / 2 minutes!
-   //  #TODO - sensoren sollten ihren intervall und/oder einen timeout anmelden
-   //          Beispiel: sie liefern "nextUpdate" : "<time>"
-   //                    diese wird dann hier zum valid check verwendet
-
-   //  'timeout' - seconds without data until the sensor is invalid (0 = never), info dialog of the WEBIF
-
-   int timeout {0};
-
-   if (strcmp(type, "GPIO") == 0 && sensors[type][address].fct == "out")
-      ;
-   else if (strcmp(type, "SCN") == 0)
-      ;                                  // scenes get data only when started / ended - always valid
-   else if (strcmp(type, "HASP") == 0)
-      ;                                  // valid while the panel is online (LWT, haspUpdateSensor())
-   else if (strcmp(type, "WEA") == 0)
-      ; // valid ist bereits korrekt gesetzt
-   else if (strcmp(type, "SUN") == 0)
+   if (strcmp(type, "SUN") == 0)
       sun2Json(obj);   // updated only once a day
-   else if (strcmp(type, "PRES") == 0)
-   {
-      timeout = 5*tmeSecondsPerMinute;   // updated once a minute by the alive check (presenceUpdate())
 
-      if (sensors[type][address].last() < time(0) - timeout)
-         sensors[type][address].invalidate();
-   }
-   else if (isBlind(type))
-      ;
-   else if (strncmp(type, "FH", 2) == 0)
-      ;                                  // free@home: data by events only (websocket), always valid
-   else if (strcmp(type, "DZS") == 0 || strncmp(type, "DZL", 3) == 0)
-   {
-      // measuring sensors - deconzCheckOutdated()
-
-      const std::string& unit {sensors[type][address].unit};
-
-      if (strcmp(type, "DZS") == 0 && isDeconzMeasuring(unit))
-         timeout = deconzMaxAge;
-   }
-   else if (strncmp(type, "P4", 2) == 0)
-   {
-      timeout = 10*tmeSecondsPerMinute;
-
-      if (sensors[type][address].last() < time(0) - timeout)
-         sensors[type][address].invalidate();
-   }
-   else if (sensors[type][address].maxAge > 0)
-      timeout = sensors[type][address].maxAge;   // MQTT sensors with 'maxage' (e.g. tpms) - mqttCheckOutdated()
-   else
-   {
-      timeout = 2*tmeSecondsPerMinute;
-
-      if (sensors[type][address].last() < time(0) - timeout)
-         sensors[type][address].invalidate();
-   }
+   int timeout {checkSensorTimeout(type, address)};
 
    json_object_set_new(obj, "valid", json_boolean(sensors[type][address].valid()));
    json_object_set_new(obj, "timeout", json_integer(timeout));

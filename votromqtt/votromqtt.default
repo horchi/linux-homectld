@@ -7,7 +7,13 @@
 #      -u <url>          MQTT url (default tcp://localhost:1883)
 #      -T <topic>        MQTT topic (default homectld2mqtt/votro)
 #      -n                Don't fork in background
+#      -I                use the simple serial display interface instead of RS485
 #      -s <device-addr>        [<parameter-id>] show and exit
 #      -D <parameter-id> detect devices
 
 VOTROMQTT_OPTS="-u tcp://localhost:1883 -d /dev/ttyVotro -i 15 -l 1"
+
+# One instance per device, for additional devices use the template unit votromqtt@.service, e.g.:
+#   /etc/default/votromqtt-booster:
+#      VOTROMQTT_OPTS="-I -u tcp://localhost:1883 -d /dev/ttyVotroBooster -i 15 -l 1"
+#   systemctl enable --now votromqtt@booster

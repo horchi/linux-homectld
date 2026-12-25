@@ -135,6 +135,18 @@ class VotroCom
          bsChecksum
       };
 
+      enum BytesConverter          // charging converter (booster), bytes not listed here as for solar
+      {
+         bcBattVoltageLsb    = 0x01,
+         bcBattVoltageMsb,
+         bcStarterVoltageLsb,
+         bcStarterVoltageMsb,
+         bcCurrentLsb,             // signed, negative if the starter battery is charged
+         bcCurrentMsb,
+         bcLoad              = 0x09,  // [%]
+         bcBattTemp          = 0x0a   // [0.1 °C]
+      };
+
       enum BattStatusBits
       {
          bsbPhaseI      = 0,
@@ -157,6 +169,12 @@ class VotroCom
          ssbAES         = 5,  // Automatic Energy Selector
          ssbUnknown6    = 6,
          ssbUnknown7    = 7
+      };
+
+      enum ConverterStatusBits
+      {
+         csbActive      = 3,
+         csbReduced     = 4
       };
 
       enum SimpleAddresses
@@ -185,6 +203,17 @@ class VotroCom
          byte flags3 {0};
          std::string chargeMode;
          byte controllerStatusByte {};  // for debugging
+
+         // charging converter
+
+         double starterVoltage {0.0};
+         double chargeCurrent {0.0};
+         int load {0};
+         double battTemp {0.0};
+         bool converterActive {false};
+         bool converterReduced {false};
+
+         std::string raw;               // received bytes, for debugging
       };
 
       //
@@ -212,6 +241,11 @@ class VotroCom
 
       int parseSimpleResponse(uint8_t buffer[], size_t size);
       uint8_t calcSimpleChecksum(unsigned char buffer[], size_t size);
+      void parseSolar(const uint8_t buffer[]);
+      void parseConverter(const uint8_t buffer[]);
+
+      static int semKey(const char* device);
+      static const char* toBattStatus(byte status);
 
       ResponseRs485 rs485Response;
       ResponseSimpleInterface simpleInterfaceResponse;
@@ -269,7 +303,7 @@ std::map<byte,std::string> VotroCom::chargeModes
 
 VotroCom::VotroCom(const char* aDevice, uint aBaud, bool aUseSdi)
    : device(aDevice),
-     sem(0x4da00001),
+     sem(semKey(aDevice)),
      baud(aBaud),
      useSdi(aUseSdi)
 {
@@ -293,6 +327,25 @@ VotroCom::VotroCom(const char* aDevice, uint aBaud, bool aUseSdi)
       serial = new Serial(0, CS8 | PARENB);
       serial->setSpecialSpeed(19200);
    }
+}
+
+//***************************************************************************
+// Semaphore Key
+//  - one semaphore per device, more than one instance can run in parallel
+//***************************************************************************
+
+int VotroCom::semKey(const char* device)
+{
+   char* path = realpath(device, nullptr);     // resolve links like /dev/ttyVotro
+   std::string name = path ? path : device;
+   free(path);
+
+   uint hash {5381};
+
+   for (const char c : name)
+      hash = hash * 33 + (byte)c;
+
+   return 0x4db00000 | (hash & 0xfffff);
 }
 
 //***************************************************************************
@@ -361,11 +414,20 @@ int VotroCom::readSimple()
 
 int VotroCom::parseSimpleResponse(uint8_t buffer[], size_t size)
 {
-   // actually only the Solar Charger is implemented
+   // the Solar Charger and the Charging Converter are implemented
 
-   if (buffer[bsDeviceId] != saSolarCharger)
+   simpleInterfaceResponse = {};
+
+   for (size_t i = 0; i < size; ++i)
    {
-      if (!silent) tell(eloAlways, "Error: Got unexpected device id, ignoring");
+      char hex[10];
+      sprintf(hex, "%s0x%02x", i ? " " : "", buffer[i]);
+      simpleInterfaceResponse.raw += hex;
+   }
+
+   if (buffer[bsDeviceId] != saSolarCharger && buffer[bsDeviceId] != saLoadConverter)
+   {
+      if (!silent) tell(eloAlways, "Error: Got unexpected device id 0x%02x, ignoring [%s]", buffer[bsDeviceId], simpleInterfaceResponse.raw.c_str());
       return fail;
    }
 
@@ -374,7 +436,34 @@ int VotroCom::parseSimpleResponse(uint8_t buffer[], size_t size)
    if (checksum != buffer[bsChecksum])
       tell(eloAlways, "Warning: Checksum failure in received packet (%zu) [0x%02x/0x%02x]", size, checksum, buffer[bsChecksum]);
 
+   // common part
+
    simpleInterfaceResponse.deviceId = buffer[bsDeviceId];
+   simpleInterfaceResponse.battStatus = toBattStatus(buffer[bsBattStatus]);
+   simpleInterfaceResponse.controllerStatusByte = buffer[bsControllerStatus];
+   simpleInterfaceResponse.flags1 = buffer[bsFlags1];
+   simpleInterfaceResponse.flags2 = buffer[bsFlags2];
+   simpleInterfaceResponse.flags3 = buffer[bsFlags3];
+
+   if (chargeModes.find(buffer[bsChargeMode]) != chargeModes.end())
+      simpleInterfaceResponse.chargeMode = chargeModes[buffer[bsChargeMode]];
+
+   // device specific part
+
+   if (buffer[bsDeviceId] == saLoadConverter)
+      parseConverter(buffer);
+   else
+      parseSolar(buffer);
+
+   return success;
+}
+
+//***************************************************************************
+// Parse Solar - the solar charger specific bytes
+//***************************************************************************
+
+void VotroCom::parseSolar(const uint8_t buffer[])
+{
    simpleInterfaceResponse.battVoltage = (buffer[bsBattVolotageMsb] << 8) + buffer[bsBattVolotageLsb];
    simpleInterfaceResponse.battVoltage /= 100.0;
    simpleInterfaceResponse.solarVoltage = (buffer[bsSolarVolotageMsb] << 8) + buffer[bsSolarVolotageLsb];
@@ -384,28 +473,39 @@ int VotroCom::parseSimpleResponse(uint8_t buffer[], size_t size)
 
    simpleInterfaceResponse.controllerTemp = buffer[bsControllerTemp];
 
-   switch (buffer[bsBattStatus] & 0x0F)
-   {
-      case bsbPhaseI:  simpleInterfaceResponse.battStatus = "Phase I";  break;
-      case bsbPhaseU1: simpleInterfaceResponse.battStatus = "Phase U1"; break;
-      case bsbPhaseU2: simpleInterfaceResponse.battStatus = "Phase U2"; break;
-      case bsbPhaseU3: simpleInterfaceResponse.battStatus = "Phase U3"; break;
-   }
-
-   simpleInterfaceResponse.controllerStatusByte = buffer[bsControllerStatus];
    simpleInterfaceResponse.solarActive = isBitSet(buffer[bsControllerStatus], ssbActive);
    simpleInterfaceResponse.solarProtection = isBitSet(buffer[bsControllerStatus], ssbProtection);
    simpleInterfaceResponse.solarAES = isBitSet(buffer[bsControllerStatus], ssbAES);
    simpleInterfaceResponse.solarMppt = isBitSet(buffer[bsControllerStatus], ssbMppt);
+}
 
-   simpleInterfaceResponse.flags1 = buffer[bsFlags1];
-   simpleInterfaceResponse.flags2 = buffer[bsFlags2];
-   simpleInterfaceResponse.flags3 = buffer[bsFlags3];
+//***************************************************************************
+// Parse Converter - the charging converter (VCC ...) specific bytes
+//***************************************************************************
 
-   if (chargeModes.find(buffer[bsChargeMode]) != chargeModes.end())
-      simpleInterfaceResponse.chargeMode = chargeModes[buffer[bsChargeMode]];
+void VotroCom::parseConverter(const uint8_t buffer[])
+{
+   simpleInterfaceResponse.battVoltage = ((buffer[bcBattVoltageMsb] << 8) + buffer[bcBattVoltageLsb]) / 100.0;
+   simpleInterfaceResponse.starterVoltage = ((buffer[bcStarterVoltageMsb] << 8) + buffer[bcStarterVoltageLsb]) / 100.0;
+   simpleInterfaceResponse.chargeCurrent = (int16_t)((buffer[bcCurrentMsb] << 8) + buffer[bcCurrentLsb]) / 10.0;
+   simpleInterfaceResponse.load = buffer[bcLoad];
+   simpleInterfaceResponse.battTemp = buffer[bcBattTemp] / 10.0;
+   simpleInterfaceResponse.converterActive = isBitSet(buffer[bsControllerStatus], csbActive);
+   simpleInterfaceResponse.converterReduced = isBitSet(buffer[bsControllerStatus], csbReduced);
+}
 
-   return success;
+//***************************************************************************
+// To Batt Status - charging phase, the highest set bit wins
+//***************************************************************************
+
+const char* VotroCom::toBattStatus(byte status)
+{
+   if (isBitSet(status, bsbPhaseU3)) return "Phase U3";
+   if (isBitSet(status, bsbPhaseU2)) return "Phase U2";
+   if (isBitSet(status, bsbPhaseU1)) return "Phase U1";
+   if (isBitSet(status, bsbPhaseI))  return "Phase I";
+
+   return "Standby";
 }
 
 //***************************************************************************
@@ -687,16 +787,31 @@ int Votro::update()
          VotroCom::ResponseSimpleInterface* response = com.getSimpleInterfaceResponse();
          std::string type = "VOTRO" + horchi::to_string(response->deviceId, 0, true);
 
-         mqttPublish(sensor = {0, "value", "Battery", "V", response->battVoltage}, type.c_str());
-         mqttPublish(sensor = {1, "value", "PV Spannung", "V", response->solarVoltage}, type.c_str());
-         mqttPublish(sensor = {2, "value", "PV Strom", "A", response->solarCurrent}, type.c_str());
-         mqttPublish(sensor = {3, "text", "Charging Status", "", 0, response->battStatus}, type.c_str());
-         mqttPublish(sensor = {4, "status", "PV Active", "", (double)response->solarActive}, type.c_str());
-         mqttPublish(sensor = {5, "status", "PV 80%", "", (double)response->solarProtection}, type.c_str());
-         mqttPublish(sensor = {6, "status", "PV AES", "", (double)response->solarAES}, type.c_str());
-         mqttPublish(sensor = {7, "value", "Controller Temp", "°C", (double)response->controllerTemp}, type.c_str());
-         mqttPublish(sensor = {8, "text", "Charge Mode", "", 0, response->chargeMode}, type.c_str());
-         mqttPublish(sensor = {9, "status", "PV MPPT", "", (double)response->solarMppt}, type.c_str());
+         if (response->deviceId == VotroCom::saLoadConverter)
+         {
+            mqttPublish(sensor = {0, "value", "Battery", "V", response->battVoltage}, type.c_str());
+            mqttPublish(sensor = {1, "value", "Starter Battery", "V", response->starterVoltage}, type.c_str());
+            mqttPublish(sensor = {2, "value", "Charge Current", "A", response->chargeCurrent}, type.c_str());
+            mqttPublish(sensor = {3, "text", "Charging Status", "", 0, response->battStatus}, type.c_str());
+            mqttPublish(sensor = {4, "status", "Booster Active", "", (double)response->converterActive}, type.c_str());
+            mqttPublish(sensor = {5, "status", "Booster Reduced", "", (double)response->converterReduced}, type.c_str());
+            mqttPublish(sensor = {6, "value", "Booster Load", "%", (double)response->load}, type.c_str());
+            mqttPublish(sensor = {7, "value", "Battery Temp", "°C", response->battTemp}, type.c_str());
+            mqttPublish(sensor = {8, "text", "Charge Mode", "", 0, response->chargeMode}, type.c_str());
+         }
+         else
+         {
+            mqttPublish(sensor = {0, "value", "Battery", "V", response->battVoltage}, type.c_str());
+            mqttPublish(sensor = {1, "value", "PV Spannung", "V", response->solarVoltage}, type.c_str());
+            mqttPublish(sensor = {2, "value", "PV Strom", "A", response->solarCurrent}, type.c_str());
+            mqttPublish(sensor = {3, "text", "Charging Status", "", 0, response->battStatus}, type.c_str());
+            mqttPublish(sensor = {4, "status", "PV Active", "", (double)response->solarActive}, type.c_str());
+            mqttPublish(sensor = {5, "status", "PV 80%", "", (double)response->solarProtection}, type.c_str());
+            mqttPublish(sensor = {6, "status", "PV AES", "", (double)response->solarAES}, type.c_str());
+            mqttPublish(sensor = {7, "value", "Controller Temp", "°C", (double)response->controllerTemp}, type.c_str());
+            mqttPublish(sensor = {8, "text", "Charge Mode", "", 0, response->chargeMode}, type.c_str());
+            mqttPublish(sensor = {9, "status", "PV MPPT", "", (double)response->solarMppt}, type.c_str());
+         }
       }
    }
    else
@@ -863,7 +978,25 @@ int showSimple(const char* device, uint baud)
 
       VotroCom::ResponseSimpleInterface* response = com.getSimpleInterfaceResponse();
 
+      tell(eloAlways, "raw: %s", response->raw.c_str());
       tell(eloAlways, "battVoltage: %.2f V", response->battVoltage);
+
+      if (response->deviceId == VotroCom::saLoadConverter)
+      {
+         tell(eloAlways, "starterVoltage: %.2f V", response->starterVoltage);
+         tell(eloAlways, "chargeCurrent: %.1f A", response->chargeCurrent);
+         tell(eloAlways, "load: %d %%", response->load);
+         tell(eloAlways, "battTemp: %.1f °C", response->battTemp);
+         tell(eloAlways, "battStatus: %s", response->battStatus.c_str());
+         tell(eloAlways, "chargeMode: %s", response->chargeMode.c_str());
+         tell(eloAlways, "active: %s", response->converterActive ? "yes" : "no");
+         tell(eloAlways, "reduced: %s", response->converterReduced ? "yes" : "no");
+         tell(eloAlways, "controllerStatus: 0x%02x", response->controllerStatusByte);
+
+         sleep(1);
+         continue;
+      }
+
       tell(eloAlways, "solarVoltage: %.2f V", response->solarVoltage);
       tell(eloAlways, "solarCurrent: %.2f A", response->solarCurrent);
       tell(eloAlways, "battStatus: %s", response->battStatus.c_str());

@@ -95,7 +95,7 @@ Services are already provided for some common components/devices:
 - Theford refrigerators
 - Mopeka gas level sensor
 - One-Wire sensors
-- Votronic MPP charge controller
+- Votronic MPP charge controller and VCC charging converter (booster)
 - Victron (at least the interface to the inverter is already working with it)
 - RTL433 wireless sensors
 - BMS (the widely used version, which is also used by Liontron)

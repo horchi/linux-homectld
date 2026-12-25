@@ -5,8 +5,8 @@
  *
  */
 
-#define _VERSION     "0.1.119"
-#define VERSION_DATE "24.12.2026"
+#define _VERSION     "0.1.120"
+#define VERSION_DATE "25.12.2026"
 
 #ifdef GIT_REV
 #  define VERSION _VERSION "-GIT" GIT_REV
@@ -16,6 +16,11 @@
 
 /*
  * ----------------------------------------
+
+2026-12-25: version 0.1.120
+    - added:  votromqtt: Votronic VCC charging converter (booster)
+    - added:  votromqtt: template unit votromqtt@.service for additional devices
+    - bugfix: votromqtt: wrong charging phase of the MPP charge controller
 
 2026-12-24: version 0.1.119
     - bugfix: script sensors: result got invalid while the watched sensors did not change

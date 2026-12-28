@@ -371,7 +371,7 @@ mapManager = {
    // a recorded tour: points [[lat, lng, time], ...]; 'active' - the tour is being recorded,
    // the last point is the current position (live marker instead of the 'Ende' marker)
 
-   showTour(points, active = false, events = []) {
+   showTour(points, active = false, events = [], tz = null, tzEnd = null) {
       this.clear();
       this.routeLine.setStyle({ color: '#d32f2f' });
 
@@ -386,7 +386,7 @@ mapManager = {
 
       L.circleMarker(latLngs[0], {
          radius: 7, fillColor: '#2e7d32', fillOpacity: 1, color: '#ffffff', weight: 3
-      }).bindTooltip('Start ' + gpsFmtTime(points[0][2])).addTo(this.pointsLayer);
+      }).bindTooltip('Start ' + gpsFmtTime(points[0][2], tz)).addTo(this.pointsLayer);
 
       if (active)
          this.setCurrentLocation(latLngs[latLngs.length - 1]);
@@ -394,7 +394,7 @@ mapManager = {
          let last = points[points.length - 1];
          L.circleMarker(latLngs[latLngs.length - 1], {
             radius: 7, fillColor: '#d32f2f', fillOpacity: 1, color: '#ffffff', weight: 3
-         }).bindTooltip('Ende ' + gpsFmtTime(last[2])).addTo(this.pointsLayer);
+         }).bindTooltip('Ende ' + gpsFmtTime(last[2], tzEnd || tz)).addTo(this.pointsLayer);
       }
 
       // maxZoom: a short tour (or one at standstill) would otherwise open at the maximum zoom
@@ -488,7 +488,7 @@ mapManager = {
             continue;
 
          L.polyline(line, { color: gpsFerryColor, weight: 5, opacity: 0.85, dashArray: inside.length ? null : '10 10' })
-            .bindTooltip('Fähre ' + gpsFmtTime(f.ev.time) + ' · ' + gpsFmtHaltEnd(f.ev) + (f.ev.ferrydistance ? ' · ' + gpsFmtDistance(f.ev.ferrydistance) : '')
+            .bindTooltip('Fähre ' + gpsFmtTime(f.ev.time, f.ev.tz) + ' · ' + gpsFmtHaltEnd(f.ev) + (f.ev.ferrydistance ? ' · ' + gpsFmtDistance(f.ev.ferrydistance) : '')
                          + (inside.length ? '' : ' · ohne GPS, Luftlinie'), { sticky: true })
             .addTo(this.ferryLayer);
       }
@@ -506,7 +506,7 @@ mapManager = {
 
          let type = gpsEventTypes[ev.type] || gpsEventTypes['note'];
          let icon = L.divIcon({ className: 'gpsEventIcon', html: '<span class="mdi ' + type.icon + '" style="color:' + type.color + '"></span>', iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -12] });
-         let popup = '<div class="gpsEventPopup"><b>' + type.label + '</b> · ' + gpsFmtTime(ev.time) + '<br/>' + gpsEventDetails(ev, '<br/>');
+         let popup = '<div class="gpsEventPopup"><b>' + type.label + '</b> · ' + gpsFmtTime(ev.time, ev.tz) + '<br/>' + gpsEventDetails(ev, '<br/>');
 
          if (gpsHasControlRights())
             popup += '<div class="gpsEventPopupActions"><button class="rounded-border buttonOptions" type="button" onclick="gpsEventDialog(\'' + ev.type + '\', ' + ev.id + ')">Ändern</button>'
@@ -1049,7 +1049,7 @@ function gpsShowTour(id)
    gpsShowMap();
 
    if (gpsShownTour && gpsShownTour.id == id)
-      mapManager.showTour(gpsShownTour.points, gpsShownTour.stop == null, gpsShownTour.events);
+      mapManager.showTour(gpsShownTour.points, gpsShownTour.stop == null, gpsShownTour.events, gpsShownTour.tz, gpsShownTour.tzend);
    else
       mapManager.clear();
 
@@ -1360,7 +1360,7 @@ function gpsFuelListHtml(data)
          consumption = '<span class="gpsTourSub">kein km-Stand</span>';
 
       html += '<tr>';
-      html += '<td>' + gpsFmtTime(ev.time) + '</td>';
+      html += '<td>' + gpsFmtTime(ev.time, ev.tz) + '</td>';
       html += '<td>' + (ev.tourid ? '<a class="gpsLink" title="Tour anzeigen" onclick="gpsSelectTour(' + ev.tourid + ')">' + gpsEscape(ev.tour || ('Tour ' + ev.tourid)) + '</a>' : '<span class="gpsTourSub">-</span>') + '</td>';
       html += '<td class="gpsNum">' + (ev.odometer ? ev.odometer.toLocaleString('de-DE') + ' km' : '') + '</td>';
       html += '<td class="gpsNum">' + (ev.amount ? gpsFmtLiters(ev.amount) + (ev.full === false ? '<br/><span class="gpsTourSub">nicht voll</span>' : '') : '') + '</td>';
@@ -1631,7 +1631,7 @@ function gpsTripDetailsHtml(trip, entry = null)
          let tt = tour.totals || {};
 
          html += '<tr class="gpsEventLine gpsEventClickable" title="Tour anzeigen" onclick="gpsSelectTour(' + tour.id + ')">';
-         html += '<td>' + gpsFmtTime(tour.start) + '</td>';
+         html += '<td>' + gpsFmtTime(tour.start, tour.tz) + '</td>';
          html += '<td>' + (tour.stop == null ? '<span class="gpsRecording">● </span>' : '') + gpsEscape(tour.name) + '</td>';
          html += '<td class="gpsNum">' + gpsFmtDistance(Math.max(0, tour.distance - (tour.ferryDistance || 0)))
                + (tour.ferryDistance >= 1 ? '<br/><span class="gpsTourSub">+ ' + gpsFmtDistance(tour.ferryDistance) + ' Fähre</span>' : '') + '</td>';
@@ -1688,7 +1688,7 @@ function gpsTripCostsHtml(trip)
          consumption = ev.full === false ? '<span class="gpsTourSub">Teilbetankung</span>' : !ev.odometer ? '<span class="gpsTourSub">kein km-Stand</span>' : '';
 
       html += '<tr class="gpsEventLine' + (onMap ? ' gpsEventClickable' : '') + '"' + (onMap ? ' title="auf der Karte zeigen" onclick="gpsShowEventOnMap(' + ev.tourid + ', ' + ev.id + ')"' : '') + '>';
-      html += '<td>' + gpsFmtTime(ev.time) + '</td>';
+      html += '<td>' + gpsFmtTime(ev.time, ev.tz) + '</td>';
       html += '<td><span class="mdi ' + type.icon + '" style="color:' + type.color + '"></span> ' + type.label + '</td>';
       html += '<td>' + (ev.tourid ? gpsEscape(ev.tour || ('Tour ' + ev.tourid)) : '<span class="gpsTourSub">-</span>') + '</td>';
       html += '<td class="gpsNum">' + (ev.amount ? gpsFmtLiters(ev.amount) + (ev.full === false ? '<br/><span class="gpsTourSub">nicht voll</span>' : '') : '') + '</td>';
@@ -1853,7 +1853,7 @@ function gpsTripDelete(id)
 
 function gpsTourBtnSub(tour)
 {
-   return tour ? gpsFmtDate(tour.start) + ' · ' + gpsFmtDistance(tour.distance) : '';
+   return tour ? gpsFmtDate(tour.start, tour.tz) + ' · ' + gpsFmtDistance(tour.distance) : '';
 }
 
 // the state of the active tour behind its name (head of the tour, updated per point)
@@ -1900,8 +1900,8 @@ function gpsTourDetailsHtml(tour)
 
    // key / value table, two pairs per row (one on phones)
 
-   let rows = [['Start', gpsFmtTime(tour.start)],
-               ['Ende', tour.stop != null ? gpsFmtTime(tour.stop) : '-'],
+   let rows = [['Start', gpsFmtTime(tour.start, tour.tz)],
+               ['Ende', tour.stop != null ? gpsFmtTime(tour.stop, tour.tzend || tour.tz) : '-'],
                ['Dauer', gpsFmtDuration(stop - tour.start)],
                ['Pause', gpsFmtDuration(tour.pausetime) + (t.halts ? ' <span class="gpsTourSub">' + t.halts + 'x</span>' : '')],
                ['Fahrzeit', gpsFmtDuration(stop - tour.start - (tour.pausetime || 0) - (t.ferryTime || 0))],
@@ -1978,7 +1978,7 @@ function gpsTourEventsHtml(data)
       let hasPosition = ev.lat || ev.lon;
 
       html += '<tr class="gpsEventLine' + (hasPosition ? ' gpsEventClickable' : '') + '"' + (hasPosition ? ' title="auf der Karte zeigen" onclick="gpsShowEventOnMap(' + data.id + ', ' + ev.id + ')"' : '') + '>';
-      html += '<td>' + gpsFmtTime(ev.time) + (ev.duration != null ? '<br/><span class="gpsTourSub">' + gpsFmtHaltEnd(ev) + '</span>' : '') + '</td>';
+      html += '<td>' + gpsFmtTime(ev.time, ev.tz) + (ev.duration != null ? '<br/><span class="gpsTourSub">' + gpsFmtHaltEnd(ev) + '</span>' : '') + '</td>';
       html += '<td><span class="mdi ' + type.icon + '" style="color:' + type.color + '"></span> ' + type.label + '</td>';
       html += '<td class="gpsNum">' + (ev.type == 'ferry' ? gpsFmtDistance(ev.ferrydistance || 0) : '') + (ev.amount ? gpsFmtLiters(ev.amount) + (ev.full === false ? '<br/><span class="gpsTourSub">nicht voll</span>' : '') : '') + '</td>';
       html += '<td class="gpsNum">' + (ev.price ? gpsFmtMoney(ev.price) + (ev.amount ? '<br/><span class="gpsTourSub">' + gpsFmtMoney(ev.price / ev.amount, 3) + '/l</span>' : '') : '') + '</td>';
@@ -2008,7 +2008,7 @@ function processGpsTourPoints(tour)
    if (currentPage != 'gpslive' || gpsView != 'tour' || !mapManager.map)
       return;
 
-   mapManager.showTour(tour.points, tour.stop == null, tour.events);
+   mapManager.showTour(tour.points, tour.stop == null, tour.events, tour.tz, tour.tzend);
    mapManager.showEvents(tour.events);
 
    if (gpsFocusEvent) {
@@ -2026,8 +2026,8 @@ function processGpsTourPoints(tour)
 
 function gpsTourInfoHtml(tour)
 {
-   let info = "'" + gpsEscape(tour.name) + "' · " + gpsFmtTime(tour.start)
-       + (tour.stop != null ? ' - ' + gpsFmtTime(tour.stop) : ' (aktiv)')
+   let info = "'" + gpsEscape(tour.name) + "' · " + gpsFmtTime(tour.start, tour.tz)
+       + (tour.stop != null ? ' - ' + gpsFmtTime(tour.stop, tour.tzend || tour.tz) : ' (aktiv)')
        + ' · ' + gpsTourDistanceHtml(tour, tour.distance) + ' · ' + tour.points.length + ' Punkte';
 
    if (tour.totals && tour.totals.events)
@@ -2234,12 +2234,12 @@ function gpsEventDialog(typeKey, id = null, standalone = false, defaultTime = nu
    let labels = { 'amount': 'Menge [l]', 'price': ['fuel', 'toll', 'ferry', 'camping'].includes(typeKey) ? 'Preis gesamt [€]' : 'Kosten [€] (optional)', 'odometer': 'km-Stand', 'note': 'Notiz' };
    let form = $('<div></div>').addClass('dialog-content gpsEventDialog')
        .append($('<div></div>').addClass('actDetailsHead').html('<span class="mdi ' + type.icon + '" style="color:' + type.color + '"></span> ' + type.label
-                                                                + (standalone ? ' · außerhalb einer Tour' : ev ? ' · ' + gpsFmtTime(ev.time) : ' · jetzt, mit der aktuellen Position')));
+                                                                + (standalone ? ' · außerhalb einer Tour' : ev ? ' · ' + gpsFmtTime(ev.time, ev.tz) : ' · jetzt, mit der aktuellen Position')));
 
    if (standalone) {
-      form.append($('<div></div>').addClass('labelB1').html('Datum / Zeit'));
+      form.append($('<div></div>').addClass('labelB1').html('Datum / Zeit' + (ev && ev.tz && gpsToLocalInput(ev.time, ev.tz) != gpsToLocalInput(ev.time) ? ' (Ortszeit ' + gpsEscape(ev.tz) + ')' : '')));
       form.append($('<input></input>').attr('id', 'gpsEv_time').attr('type', 'datetime-local').addClass('rounded-border input').css('width', '100%')
-                  .val(gpsToLocalInput(ev ? ev.time : defaultTime || Math.floor(Date.now() / 1000))));
+                  .val(gpsToLocalInput(ev ? ev.time : defaultTime || Math.floor(Date.now() / 1000), ev ? ev.tz : null)));
    }
 
    for (let field of type.fields) {
@@ -2272,7 +2272,7 @@ function gpsEventDialog(typeKey, id = null, standalone = false, defaultTime = nu
          obj.id = ev.id;
 
       if (standalone) {
-         let time = Math.floor(new Date($('#gpsEv_time').val()).getTime() / 1000);
+         let time = gpsFromLocalInput($('#gpsEv_time').val(), ev ? ev.tz : null);
 
          if (!ev)
             obj.tourid = 0;
@@ -2343,24 +2343,27 @@ function gpsEventDetails(ev, sep)
 function gpsFmtHaltEnd(ev)
 {
    let begin = ev.halttime || ev.time;
-   let prefix = ev.halttime ? 'Stillstand ' + gpsFmtClock(ev.halttime, ev.time) + ' ' : '';
+   let prefix = ev.halttime ? 'Stillstand ' + gpsFmtClock(ev.halttime, ev.time, ev.tz) + ' ' : '';
 
    if (ev.endtime)
-      return prefix + 'bis ' + gpsFmtClock(ev.endtime, ev.time) + ' · ' + gpsFmtDuration(ev.duration);
+      return prefix + 'bis ' + gpsFmtClock(ev.endtime, ev.time, ev.tz, ev.tzend) + ' · ' + gpsFmtDuration(ev.duration);
 
    return prefix + '<span class="gpsPaused">läuft</span> · ' + gpsFmtDuration(Math.floor(Date.now() / 1000) - begin);
 }
 
 // time of day, with the date only on another day than 'ref'
+//   tz: time zone of 'ref' (shown before), tzEnd: the one of 'ts' if it may differ (ferry)
 
-function gpsFmtClock(ts, ref)
+function gpsFmtClock(ts, ref, tz = null, tzEnd = null)
 {
-   let d = new Date(ts * 1000);
+   let zone = tzEnd || tz;
 
-   if (ref && d.toDateString() == new Date(ref * 1000).toDateString())
-      return d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+   if (!ref || gpsFmtDate(ts, zone) != gpsFmtDate(ref, tz))
+      return gpsFmtTime(ts, zone);
 
-   return gpsFmtTime(ts);
+   let clock = z => new Date(ts * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', ...gpsZoneOption(z) });
+
+   return clock(zone) + (clock(zone) != clock(tz) ? ' (Ortszeit)' : '');
 }
 
 // consumption of a fuel stop: by odometer and by GPS distance (whatever is known)
@@ -2478,30 +2481,82 @@ function gpsEscape(text)
    return $('<div></div>').text(text == null ? '' : text).html();
 }
 
-function gpsFmtTime(ts)
+// option for toLocaleString(), without a (known) zone the one of the browser
+
+var gpsKnownZones = {};
+
+function gpsZoneOption(tz)
+{
+   if (!tz)
+      return {};
+
+   if (gpsKnownZones[tz] === undefined) {
+      try {
+         new Intl.DateTimeFormat('de-DE', { timeZone: tz });
+         gpsKnownZones[tz] = true;
+      }
+      catch (e) {
+         gpsKnownZones[tz] = false;
+      }
+   }
+
+   return gpsKnownZones[tz] ? { timeZone: tz } : {};
+}
+
+// tz: time zone of the place (tours and their events), marked if it is another time than the one of the browser
+
+function gpsFmtTime(ts, tz = null)
 {
    if (!ts)
       return '-';
 
-   return new Date(ts * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+   let fmt = z => new Date(ts * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', ...gpsZoneOption(z) });
+   let text = fmt(tz);
+
+   return text + (tz && text != fmt(null) ? ' (Ortszeit)' : '');
 }
 
-// value of an <input type="datetime-local"> (local time, 'YYYY-MM-DDTHH:MM')
+// wall clock in the time zone as if it was UTC [ms]
 
-function gpsToLocalInput(ts)
+function gpsWallClock(ts, tz)
 {
-   let d = new Date(ts * 1000);
-   let p = n => String(n).padStart(2, '0');
+   let p = {};
 
-   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+   for (let part of new Intl.DateTimeFormat('en-GB', { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric',
+                                                       second: 'numeric', hourCycle: 'h23', ...gpsZoneOption(tz) }).formatToParts(new Date(ts * 1000)))
+      p[part.type] = parseInt(part.value);
+
+   return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
 }
 
-function gpsFmtDate(ts)
+// value of an <input type="datetime-local"> (local time, 'YYYY-MM-DDTHH:MM') and back
+
+function gpsToLocalInput(ts, tz = null)
+{
+   return new Date(gpsWallClock(ts, tz)).toISOString().substring(0, 16);
+}
+
+function gpsFromLocalInput(value, tz = null)
+{
+   let wall = Date.parse(value + 'Z');
+
+   if (isNaN(wall))
+      return 0;
+
+   let ts = wall / 1000;
+
+   for (let i = 0; i < 2; i++)         // the 2nd run for the days of the DST change
+      ts += (wall - gpsWallClock(ts, tz)) / 1000;
+
+   return Math.floor(ts);
+}
+
+function gpsFmtDate(ts, tz = null)
 {
    if (!ts)
       return '-';
 
-   return new Date(ts * 1000).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+   return new Date(ts * 1000).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', ...gpsZoneOption(tz) });
 }
 
 function gpsFmtDuration(seconds)

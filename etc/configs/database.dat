@@ -217,6 +217,8 @@ Table gpstours
    ODOMETER             "[km] at start"                 odometer             Int         10 Data,
    ODOMETEREND          "[km] at the end"               odometerend          Int         10 Data,
    COMMENT              "free text for the whole tour"  comment              Text      2000 Data,
+   TZ                   "time zone at the start (IANA name), NULL -> unknown"  tz     Ascii       40 Data,
+   TZEND                "time zone at the end"          tzend                Ascii       40 Data,
 }
 
 // ----------------------------------------------------------------
@@ -261,6 +263,8 @@ Table gpstourevents
    FULL                 "fuel: 1 = tank filled up, 0 = partial"                         full                 Int          1 Data,
    PRICE                "total costs [EUR]"                                             price                Float      102 Data,
    NOTE                 ""                                                              note                 Ascii      200 Data,
+   TZ                   "time zone at TIME (IANA name), NULL -> unknown"                tz                   Ascii       40 Data,
+   TZEND                "ferry: time zone at ENDTIME"                                   tzend                Ascii       40 Data,
 }
 
 Table activities

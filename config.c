@@ -22,6 +22,10 @@ std::list<HomeCtl::ConfigItemDef> HomeCtl::configuration
    { "latitude",                  ctNum,     "50.3",         "N", false, "Daemon", "Breitengrad", "", "doc/lights.md#sun-times" },
    { "longitude",                 ctNum,     "8.79",         "N", false, "Daemon", "Längengrad", "", "doc/lights.md#sun-times" },
    { "gpsLocation",               ctBool,    "",             "N", false, "Daemon", "Standort aus GPS", "Position für die Sonnenzeiten (Sensor 'Sonne', Zeitfenster der Ausgänge) und das Wetter vom GPS-Empfänger statt Breiten- / Längengrad der Konfiguration; liefert der Empfänger nichts mehr, gilt die letzte bekannte Position", "doc/lights.md#sun-times" },
+   { "gpsTimezone",               ctBool,    "",             "N", false, "Daemon", "Zeitzone aus GPS", "Auf Reisen gilt für Zeitsteuerung, Regeln und Sonnenzeiten die Zeitzone der GPS-Position statt der des Systems (Europa); die Grenzen der Zeitzonen werden einmalig aus dem Internet geladen (ca. 25 MB), danach geht es ohne. Ohne GPS gilt die letzte bekannte Zone. Neue GPS-Touren und ihre Ereignisse werden in der Ortszeit angezeigt, Aufzeichnung und Diagramme bleiben in der Zeit des Systems", "doc/lights.md#time-zone" },
+   { "gpsTimezoneUpdate",         ctButton,  R"({"event":"system","object":{"action":"timezones-update"},"progress":900,"confirm":"Die Grenzen der Zeitzonen neu aus dem Internet laden (ca. 25 MB)? Das kann einige Minuten dauern."})",
+                                                                   "N", false, "Daemon", "Zeitzonen aktualisieren", "Lädt die Grenzen der Zeitzonen für 'Zeitzone aus GPS' neu, nur nötig wenn ein Land seine Zeitzone geändert hat", "doc/lights.md#time-zone" },
+   { "gpsTimezoneName",           ctString,  "",             "N", true,  "Daemon", "", "" },
 
    { "interval",                  ctInteger, "60",           "N", false, "Daemon", "Intervall der Aufzeichung", "Datenbank Aufzeichung [s]", "doc/configuration.md#daemon" },
 
@@ -30,7 +34,7 @@ std::list<HomeCtl::ConfigItemDef> HomeCtl::configuration
    { "peakResetAt",               ctString,  "",             "N", true,  "Daemon", "", "" },
 
    { "openWeatherApiKey",         ctString,  "",             "N", false, "Daemon", "Openweathermap API Key", "", "doc/configuration.md#daemon" },
-   { "weatherInterval",           ctInteger, "15",           "N", false, "Daemon", "Weather Refresh Interval [m]", "", "doc/configuration.md#daemon" },
+   { "weatherInterval",           ctInteger, "15",           "N", false, "Daemon", "Weather Refresh Interval [m]", "Der freie Key erlaubt 60 Abfragen pro Minute und 1.000.000 pro Monat; öfter als alle 10 Minuten bringt nichts, häufiger aktualisiert OpenWeatherMap die Daten nicht", "doc/configuration.md#daemon" },
 
    { "eloquence",                 ctBitSelect, "1",          "N", false, "Daemon", "Log Eloquence", "", "doc/configuration.md#daemon" },
    { "hiddenCategories",          ctMultiSelect, "",         "N", false, "Daemon", "Ausgeblendete Kategorien", "Kategorien dieser Seite die nicht benötigt werden (z.B. GPS, Garmin), ihre Einstellungen bleiben erhalten", "doc/configuration.md#daemon" },

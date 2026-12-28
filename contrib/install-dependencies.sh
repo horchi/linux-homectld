@@ -99,7 +99,7 @@ aptInstall build-essential pkg-config cmake git \
 
 # --- runtime tools used by the daemon and its scripts --------------------
 
-aptInstall mosquitto-clients jq jo bc util-linux-extra nodejs dialog
+aptInstall mosquitto-clients jq jo bc util-linux-extra nodejs dialog python3
 
 # --- libgpiod: version 2 is mandatory ------------------------------------
 #   Ubuntu 24.04 (and Armbian based on it) ships 1.6, Ubuntu 26.04 ships 2.x

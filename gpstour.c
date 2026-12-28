@@ -322,6 +322,7 @@ int HomeCtl::gpsTourStart(const char* name, long odometer)
    tableGpsTours->setValue("POINTS", 0L);
    tableGpsTours->setValue("PAUSETIME", 0L);
    tableGpsTours->setValue("ODOMETER", odometer > 0 ? odometer : 0L);
+   zoneStore(tableGpsTours, "TZ");
    tableGpsTours->store();
 
    gpsTour = GpsTour();
@@ -421,6 +422,7 @@ int HomeCtl::gpsTourStop(time_t stopAt, long odometer)
    if (tableGpsTours->find())
    {
       tableGpsTours->setValue("STOP", (long)stopAt);
+      zoneStore(tableGpsTours, "TZEND");
       tableGpsTours->setValue("DISTANCE", gpsTour.distance);
       tableGpsTours->setValue("POINTS", gpsTour.points);
       tableGpsTours->setValue("PAUSETIME", gpsTour.pauseTime);
@@ -606,6 +608,7 @@ int HomeCtl::gpsTourPauseStart(time_t at)
    tableGpsTourEvents->setValue("TOURID", gpsTour.id);
    tableGpsTourEvents->setValue("TIME", (long)at);
    tableGpsTourEvents->setValue("TYPE", "halt");
+   zoneStore(tableGpsTourEvents, "TZ");
    tableGpsTourEvents->setValue("LAT", gpsTour.anchor.latitude);
    tableGpsTourEvents->setValue("LON", gpsTour.anchor.longitude);
    tableGpsTourEvents->setValue("DISTANCE", gpsTour.distance);
@@ -718,6 +721,8 @@ int HomeCtl::gpsTourFerryEnd(time_t at)
 
    if (fix)
    {
+      zoneUpdate();                // the zone of the port of arrival
+
       double distance {gpsTour.hasLastPoint ? gpsDistance(gpsTour.lastPoint, gpsCoordinate) : 0.0};
 
       if (!gpsTour.hasLastPoint || distance >= gpsTourMinDistance)
@@ -738,6 +743,7 @@ int HomeCtl::gpsTourFerryEnd(time_t at)
 
       if (fix)
       {
+         zoneStore(tableGpsTourEvents, "TZEND");
          tableGpsTourEvents->setValue("ENDLAT", gpsCoordinate.latitude);
          tableGpsTourEvents->setValue("ENDLON", gpsCoordinate.longitude);
       }
@@ -763,6 +769,8 @@ int HomeCtl::gpsTourFerryEnd(time_t at)
 
 int HomeCtl::gpsTourFerryClose(const GpsCoordinate& c)
 {
+   zoneUpdate();
+
    tableGpsTourEvents->clear();
    tableGpsTourEvents->setValue("ID", gpsTour.ferryClosingId);
 
@@ -770,6 +778,7 @@ int HomeCtl::gpsTourFerryClose(const GpsCoordinate& c)
    {
       tableGpsTourEvents->setValue("ENDLAT", c.latitude);
       tableGpsTourEvents->setValue("ENDLON", c.longitude);
+      zoneStore(tableGpsTourEvents, "TZEND");
       tableGpsTourEvents->setValue("ENDDISTANCE", gpsTour.distance);
       tableGpsTourEvents->store();
       tell(eloAlways, "GPS: Tour '%s' end position of the ferry %s", gpsTour.name.c_str(), gpsCoordinateText(c).c_str());
@@ -964,6 +973,8 @@ int HomeCtl::gpsTours2Json(json_t* obj)
       json_object_set_new(oTour, "odometer", json_integer(tableGpsTours->getIntValue("ODOMETER")));
       json_object_set_new(oTour, "odometerend", json_integer(tableGpsTours->getIntValue("ODOMETEREND")));
       json_object_set_new(oTour, "comment", json_string(tableGpsTours->getStrValue("COMMENT")));
+      json_object_set_new(oTour, "tz", zone2Json(tableGpsTours, "TZ"));
+      json_object_set_new(oTour, "tzend", zone2Json(tableGpsTours, "TZEND"));
       json_array_append_new(oTours, oTour);
    }
 
@@ -1016,6 +1027,8 @@ int HomeCtl::gpsTourPoints2Json(json_t* obj, long id)
    json_object_set_new(obj, "name", json_string(tableGpsTours->getStrValue("NAME")));
    json_object_set_new(obj, "start", json_integer(start));
    json_object_set_new(obj, "stop", isActive ? json_null() : json_integer(stop));
+   json_object_set_new(obj, "tz", zone2Json(tableGpsTours, "TZ"));
+   json_object_set_new(obj, "tzend", zone2Json(tableGpsTours, "TZEND"));
    json_object_set_new(obj, "distance", json_real(isActive ? gpsTour.distance : tableGpsTours->getFloatValue("DISTANCE")));
    json_object_set_new(obj, "pausetime", json_integer(isActive ? gpsTour.pauseTime : tableGpsTours->getIntValue("PAUSETIME")));
    tableGpsTours->reset();
@@ -1117,6 +1130,7 @@ int HomeCtl::gpsTourEventStore(json_t* obj, std::string& error)
 
       tableGpsTourEvents->setValue("TOURID", tourId);
       tableGpsTourEvents->setValue("TIME", getLongFromJson(obj, "time", time(0)));
+      zoneStore(tableGpsTourEvents, "TZ");
 
       double lat {getDoubleFromJson(obj, "lat", 0.0)};
       double lon {getDoubleFromJson(obj, "lon", 0.0)};
@@ -1305,6 +1319,8 @@ int HomeCtl::gpsTourEvents2Json(json_t* obj, long tourId, long odometerStart, lo
       json_object_set_new(oEvent, "full", json_boolean(full));
       json_object_set_new(oEvent, "price", json_real(price));
       json_object_set_new(oEvent, "note", json_string(tableGpsTourEvents->getStrValue("NOTE")));
+      json_object_set_new(oEvent, "tz", zone2Json(tableGpsTourEvents, "TZ"));
+      json_object_set_new(oEvent, "tzend", zone2Json(tableGpsTourEvents, "TZEND"));
 
       if (type == "halt")
       {
@@ -1537,6 +1553,7 @@ int HomeCtl::gpsFuel2Json(json_t* obj)
       json_object_set_new(oStop, "full", json_boolean(full));
       json_object_set_new(oStop, "price", json_real(price));
       json_object_set_new(oStop, "note", json_string(tableGpsTourEvents->getStrValue("NOTE")));
+      json_object_set_new(oStop, "tz", zone2Json(tableGpsTourEvents, "TZ"));
 
       stops++;
       liters += amount;

@@ -13,6 +13,27 @@ The sensor `SUN:0x01` *Sonne* shows dawn, sunrise, sunset and dusk of the day. T
 position of the configuration (latitude / longitude), with *Daemon -> Standort aus GPS* for the position of
 the GPS receiver (useful in a motorhome). The dashboard switches day / night by them.
 
+## Time zone
+
+With *Daemon -> Zeitzone aus GPS* (default off) the time control, the rules and the sun times use the time zone of the
+GPS position instead of the one of the system: 22:00 is 22:00 local time at the place of the motorhome.
+
+- the zone is looked up without internet in a file with the borders of the time zones of Europe (incl. Azores, Canary
+  Islands, Iceland and Turkey, accurate to about 100 m); countries with the same time are merged, e.g. `Europe/Paris`
+  is used in Spain too
+- the file `/var/cache/homectld/timezones.dat` (~0.4 MB) is built once by homectld (`homectld-update-timezones.py`,
+  downloads about 25 MB) if the option is on, a GPS position is known and the file is missing; without internet it is
+  tried again every 30 minutes
+- outside of Europe and without GPS the last known zone stays, also after a restart
+- *Daemon -> Zeitzonen aktualisieren* builds a new file, only needed if a country changed its time zone
+- the borders are made of [timezone-boundary-builder](https://github.com/evansiroky/timezone-boundary-builder), data
+  © OpenStreetMap contributors, license [ODbL](https://opendatacommons.org/licenses/odbl/)
+- if the clock is put forward by the new zone the skipped fixed times are caught up; put back, a time can occur twice
+- recordings, charts and the log stay in the time of the system, the WEBIF shows times in the zone of the browser
+- the GPS tours and their events keep the time zone of the place, see [GPS](gps.md#local-time)
+- needs a build with GCC 14 or newer (e.g. Debian trixie), else the option has no effect (message in the log); needs
+  also the package `tzdata`
+
 ## Time control
 
 *Sensor Setup*, setup of a light, group or blind -> dialog *Zeitsteuerung*:

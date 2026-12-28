@@ -2778,7 +2778,7 @@ function initLongTouch()
          longTouch.firedAt = Date.now();
          longTouch.firedTouch = true;
          action();
-      }, 600);
+      }, 1000);
    }, { passive: true });
 
    document.addEventListener('touchmove', function(e) {

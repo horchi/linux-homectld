@@ -1437,9 +1437,9 @@ int HomeCtl::process(bool force, bool signal)
                {
                   // optional valid on some days only, the morning part of a range over midnight belongs to the day before
 
-                  bool morningPart {r.from > r.to && (uint)l2hhmm(now) < r.to};
+                  bool morningPart {r.from > r.to && (uint)zoneHhmm(now) < r.to};
 
-                  if (rangeDateValid(value, morningPart ? midnightOf(now) - 1 : now))
+                  if (rangeDateValid(value, morningPart ? zoneMidnightOf(now) - 1 : now))
                      currentRanges.push_back(r);
                }
             }
@@ -1464,6 +1464,9 @@ int HomeCtl::process(bool force, bool signal)
       if (sensors[type][address].state != activate)
          gpioWrite(address, activate);
    }
+
+   if (checkedAt < now)
+      actorTimesShift = 0;
 
    // in the order of their limits, caught up (after the start) per actor only the last one
    //  (e.g. 'Zu' at 22:00 missed, no need to close a blind which opened again at 06:30)
@@ -1868,9 +1871,9 @@ bool HomeCtl::isInTimeRange(const std::vector<Range>* ranges, time_t t)
 {
    for (auto it = ranges->begin(); it != ranges->end(); ++it)
    {
-      if (it->inRange(l2hhmm(t)))
+      if (it->inRange(zoneHhmm(t)))
       {
-         tell(eloDebug2, "Debug2: %d in time range '%d-%d'", l2hhmm(t), it->from, it->to);
+         tell(eloDebug2, "Debug2: %d in time range '%d-%d'", zoneHhmm(t), it->from, it->to);
          return true;
       }
    }

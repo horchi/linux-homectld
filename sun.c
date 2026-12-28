@@ -53,13 +53,13 @@ static constexpr double zenithCivil {96.0};        // civil twilight
 //   alwaysUp tells then if it stays above (true) or below (false)
 //***************************************************************************
 
-static bool sunEvent(time_t day, double lat, double lng, double zenith, bool rising, time_t& at, bool& alwaysUp)
+bool HomeCtl::sunEvent(time_t day, double lat, double lng, double zenith, bool rising, time_t& at, bool& alwaysUp)
 {
    constexpr double toRad {M_PI / 180.0};
    constexpr double toDeg {180.0 / M_PI};
 
    struct tm tm {};
-   localtime_r(&day, &tm);
+   zoneLocaltime(day, tm);
 
    int dayOfYear {tm.tm_yday + 1};
    double lngHour {lng / 15.0};
@@ -95,7 +95,7 @@ static bool sunEvent(time_t day, double lat, double lng, double zenith, bool ris
 
    at = timegm(&utc) + (time_t)lround(UT * 3600.0);
 
-   time_t midnight {midnightOf(day)};
+   time_t midnight {zoneMidnightOf(day)};
 
    if (at < midnight)
       at += tmeSecondsPerDay;
@@ -134,6 +134,22 @@ void HomeCtl::sunPosition(time_t t, double lat, double lng, double& azimuth, dou
 }
 
 //***************************************************************************
+// Gps Position (current or last known one, false if there is none)
+//***************************************************************************
+
+bool HomeCtl::gpsPosition(GpsCoordinate& c)
+{
+   c = gpsCoordinate;
+
+   // after a restart the last position is the restored text of the GPS sensor
+
+   if (!c.latitude && !c.longitude && sensors.count("GPS") && sensors["GPS"].count(gpsCoordinateAddress))
+      parseGpsText(sensors["GPS"][gpsCoordinateAddress].text.c_str(), c);
+
+   return c.latitude || c.longitude;
+}
+
+//***************************************************************************
 // Location (position for the sun times and the weather)
 //***************************************************************************
 
@@ -144,14 +160,9 @@ HomeCtl::GpsCoordinate HomeCtl::location(bool* fromGps)
 
    if (gpsLocation)
    {
-      GpsCoordinate c {gpsCoordinate};
+      GpsCoordinate c;
 
-      // after a restart the last position is the restored text of the GPS sensor
-
-      if (!c.latitude && !c.longitude && sensors.count("GPS") && sensors["GPS"].count(gpsCoordinateAddress))
-         parseGpsText(sensors["GPS"][gpsCoordinateAddress].text.c_str(), c);
-
-      if (c.latitude || c.longitude)
+      if (gpsPosition(c))
       {
          if (fromGps)
             *fromGps = true;
@@ -172,10 +183,10 @@ HomeCtl::GpsCoordinate HomeCtl::location(bool* fromGps)
 void HomeCtl::sunTimesOf(time_t day, SunTimes& st)
 {
    GpsCoordinate pos {st.position};
-   time_t noon {midnightOf(day) + 12 * tmeSecondsPerHour};
+   time_t noon {zoneMidnightOf(day) + 12 * tmeSecondsPerHour};
    bool upRise {false}, upSet {false}, dummy {false};
 
-   st.day = midnightOf(day);
+   st.day = zoneMidnightOf(day);
 
    if (!sunEvent(noon, pos.latitude, pos.longitude, zenithOfficial, true, st.sunrise, upRise))
       st.sunrise = 0;
@@ -201,7 +212,7 @@ bool HomeCtl::sunCalc(bool force)
 {
    bool fromGps {false};
    GpsCoordinate pos {location(&fromGps)};
-   time_t today {midnightOf(time(0))};
+   time_t today {zoneMidnightOf(time(0))};
 
    if (!force && sunTimes.day == today && fromGps == sunTimes.gps && gpsDistance(pos, sunTimes.position) < 10000.0)
       return false;
@@ -212,11 +223,11 @@ bool HomeCtl::sunCalc(bool force)
    sunTimesOf(today, sunTimes);
 
    tell(eloDetail, "Sun: %s position %.4f/%.4f (%s): dawn %s, sunrise %s, sunset %s, dusk %s",
-        l2pTime(today, "%d.%m.%Y").c_str(), pos.latitude, pos.longitude, fromGps ? "GPS" : "config",
-        sunTimes.dawn ? l2pTime(sunTimes.dawn, "%H:%M").c_str() : "-",
-        sunTimes.sunrise ? l2pTime(sunTimes.sunrise, "%H:%M").c_str() : "-",
-        sunTimes.sunset ? l2pTime(sunTimes.sunset, "%H:%M").c_str() : "-",
-        sunTimes.dusk ? l2pTime(sunTimes.dusk, "%H:%M").c_str() : "-");
+        l2pTime(today + 12 * tmeSecondsPerHour, "%d.%m.%Y").c_str(), pos.latitude, pos.longitude, fromGps ? "GPS" : "config",
+        sunTimes.dawn ? zoneHhmmText(sunTimes.dawn).c_str() : "-",
+        sunTimes.sunrise ? zoneHhmmText(sunTimes.sunrise).c_str() : "-",
+        sunTimes.sunset ? zoneHhmmText(sunTimes.sunset).c_str() : "-",
+        sunTimes.dusk ? zoneHhmmText(sunTimes.dusk).c_str() : "-");
 
    return true;
 }
@@ -235,7 +246,7 @@ int HomeCtl::sunUpdate(bool force)
 
    // the sensor - one text with all times (Plain Text widget shows the tabs as table)
 
-   auto fmt = [](time_t t) { return t ? l2pTime(t, "%H:%M") : std::string("-"); };
+   auto fmt = [](time_t t) { return t ? zoneHhmmText(t) : std::string("-"); };
 
    std::string text {"Morgendämmerung\t" + fmt(sunTimes.dawn) + "\n" +
                      "Sonnenaufgang\t" + fmt(sunTimes.sunrise) + "\n" +
@@ -348,7 +359,7 @@ int HomeCtl::sunResolve(const char* ref, int offset, uint& hhmm, const SunTimes*
          return success;
       }
 
-      minutes = l2hhmm(t) / 100 * 60 + l2hhmm(t) % 100;
+      minutes = zoneHhmm(t) / 100 * 60 + zoneHhmm(t) % 100;
    }
 
    minutes = ((minutes + offset) % 1440 + 1440) % 1440;
@@ -378,19 +389,6 @@ static int actorRangeLevel(json_t* jRange, json_t* oSettings, bool in)
    return getIntFromJson(jRange, name, getIntFromJson(oSettings, name, in ? 0 : 100));
 }
 
-static time_t localTimeOf(time_t day, uint hhmm)
-{
-   struct tm tm {};
-   localtime_r(&day, &tm);
-
-   tm.tm_hour = hhmm / 100;
-   tm.tm_min = hhmm % 100;
-   tm.tm_sec = 0;
-   tm.tm_isdst = -1;
-
-   return mktime(&tm);
-}
-
 //***************************************************************************
 // Range Date Valid
 //   is the time range valid on the day of 't' ("dateFrom" / "dateTo" as "DD.MM",
@@ -416,7 +414,7 @@ bool HomeCtl::rangeDateValid(json_t* jRange, time_t t)
       return true;
 
    struct tm tm {};
-   localtime_r(&t, &tm);
+   zoneLocaltime(t, tm);
    int mmdd {(tm.tm_mon + 1) * 100 + tm.tm_mday};
 
    return from <= to ? mmdd >= from && mmdd <= to : mmdd >= from || mmdd <= to;
@@ -430,8 +428,8 @@ int HomeCtl::actorTimesDue(const char* type, uint address, json_t* oSettings, ti
    if (!getBoolFromJson(oSettings, "timesEnabled", true) || !jTimes || !json_is_array(jTimes))
       return done;
 
-   time_t today {midnightOf(to)};
-   time_t yesterday {midnightOf(today - 1)};
+   time_t today {zoneMidnightOf(to)};
+   time_t yesterday {zoneMidnightOf(today - 1)};
    size_t index {0};
    json_t* jRange {};
 
@@ -460,12 +458,17 @@ int HomeCtl::actorTimesDue(const char* type, uint address, json_t* oSettings, ti
          uint hhmm {in ? hhmmStart : hhmmEnd};
          time_t dueAt {0};
 
+         // new time zone, clock put forward: the skipped fixed times too (sun events don't depend on the clock)
+
+         bool fixedTime {strchr(getStringFromJson(jRange, in ? "start" : "end"), ':') != nullptr};
+         time_t after {fixedTime ? from - actorTimesShift : from};
+
          for (time_t day : { yesterday, today })
          {
-            time_t at {localTimeOf(day, hhmm)};
-            time_t dayOfRange {in || !overnight ? day : midnightOf(day - 1)};
+            time_t at {zoneTimeOf(day, hhmm)};
+            time_t dayOfRange {in || !overnight ? day : zoneMidnightOf(day - 1)};
 
-            if (at > from && at <= to && rangeDateValid(jRange, dayOfRange))
+            if (at > after && at <= to && rangeDateValid(jRange, dayOfRange))
                dueAt = std::max(dueAt, at);
          }
 
@@ -689,7 +692,7 @@ int HomeCtl::nextTimeActions2Json(const char* type, uint address, json_t* obj)
    sunCalc();
 
    time_t now {time(0)};
-   time_t today {midnightOf(now)};
+   time_t today {zoneMidnightOf(now)};
    std::vector<SunTimes> days(dayCount);
 
    for (int d = 0; d < dayCount; d++)
@@ -699,7 +702,7 @@ int HomeCtl::nextTimeActions2Json(const char* type, uint address, json_t* obj)
    }
 
    auto dayIndexOf = [&](time_t t) {
-      time_t midnight {midnightOf(t)};
+      time_t midnight {zoneMidnightOf(t)};
 
       for (int d = 0; d < dayCount; d++)
          if (days[d].day == midnight)
@@ -759,7 +762,7 @@ int HomeCtl::nextTimeActions2Json(const char* type, uint address, json_t* obj)
             if (!(in ? hasStart : hasEnd))
                continue;
 
-            time_t at {localTimeOf(days[d].day, in ? hhmmStart : hhmmEnd)};
+            time_t at {zoneTimeOf(days[d].day, in ? hhmmStart : hhmmEnd)};
             time_t dayOfRange {in || !overnight ? days[d].day : days[d - 1].day};
 
             if (at > now && rangeDateValid(jRange, dayOfRange) && (!rangeAt || at < rangeAt))
@@ -789,7 +792,7 @@ int HomeCtl::nextTimeActions2Json(const char* type, uint address, json_t* obj)
    {
       auto stateAt = [&](time_t t, bool& active) {
          int d {dayIndexOf(t)};
-         uint hhmm {(uint)l2hhmm(t)};
+         uint hhmm {(uint)zoneHhmm(t)};
          bool hasRanges {false};
          size_t i {0};
          json_t* jR {};
@@ -839,7 +842,7 @@ int HomeCtl::nextTimeActions2Json(const char* type, uint address, json_t* obj)
                uint hhmm {0};
 
                if (sunResolve(getStringFromJson(jRange, in ? "start" : "end"), getIntFromJson(jRange, in ? "startOffset" : "endOffset", 0), hhmm, &days[d]) == success && hhmm < 2400)
-                  candidates.insert(localTimeOf(days[d].day, hhmm));
+                  candidates.insert(zoneTimeOf(days[d].day, hhmm));
             }
          }
       }

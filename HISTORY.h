@@ -5,8 +5,8 @@
  *
  */
 
-#define _VERSION     "0.1.120"
-#define VERSION_DATE "25.12.2026"
+#define _VERSION     "0.1.121"
+#define VERSION_DATE "27.12.2026"
 
 #ifdef GIT_REV
 #  define VERSION _VERSION "-GIT" GIT_REV
@@ -16,6 +16,12 @@
 
 /*
  * ----------------------------------------
+
+2026-12-27: version 0.1.121
+    - change: LMC: playlist shows the played tracks too
+    - change: LMC: repeat button distinguishes whole playlist and single track
+    - added:  LMC: info line above the playlist
+    - added:  LMC: small screens: control bar stays at the top while scrolling
 
 2026-12-25: version 0.1.120
     - added:  votromqtt: Votronic VCC charging converter (booster)

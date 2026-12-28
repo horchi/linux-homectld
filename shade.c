@@ -143,7 +143,7 @@ int HomeCtl::shadeMove(const char* type, uint address, int level, const char* wh
 int HomeCtl::shadeUpdate()
 {
    time_t now {time(0)};
-   time_t today {midnightOf(now)};
+   time_t today {zoneMidnightOf(now)};
 
    for (auto& [typeName, typeSensors] : sensors)
    {

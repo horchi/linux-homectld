@@ -140,10 +140,37 @@ function initLmc()
                        }))
                .append(lmcButton('btnLmcSync', 'mdi-link-variant', 'Player synchronisieren', 'lmcButtonSmall', function() { lmcSyncDialog(); })));
 
+   // small screens (the whole page scrolls): bar with the essentials, stays at the top
+   //   as soon as the transport buttons are scrolled out
+
+   let miniBar = $('<div></div>')
+       .attr('id', 'lmcMiniBar')
+       .addClass('lmcMiniBar')
+       .append($('<div></div>')
+               .append($('<img></img>')
+                       .attr('id', 'lmcMiniCover'))
+               .append($('<div></div>')
+                       .addClass('lmcMiniTrack')
+                       .attr('title', 'Nach oben')
+                       .click(function() { $('#container').scrollTop(0); })
+                       .append($('<div></div>')
+                               .attr('id', 'lmcMiniTitle'))
+                       .append($('<div></div>')
+                               .attr('id', 'lmcMiniArtist')))
+               .append(lmcButton('', 'mdi-skip-previous', 'Vorheriger Titel', '', function() { lmcAction('prevTrack'); }))
+               .append(lmcButton('btnLmcMiniPlay', 'mdi-play', 'Play', '', function() { lmcAction(lmcData.state.mode == 'play' ? 'pause' : 'play'); }))
+               .append(lmcButton('', 'mdi-skip-next', 'Nächster Titel', '', function() { lmcAction('nextTrack'); }))
+               .append($('<div></div>')
+                       .attr('id', 'lmcMiniProgressBar')
+                       .addClass('lmcMiniProgressBar')));
+
+   $('#container').off('scroll.lmc').on('scroll.lmc', updateMiniBar);
+
    $('#container')
       .append($('<div></div>')
               .attr('id', 'lmcContainer')
               .addClass('lmcContainer')
+              .append(miniBar)
               .append($('<div></div>')
                       .addClass('lmcLeftColumn lmcMenu hidden')
                       .attr('id', 'lmcLeftColumnMenu'))
@@ -159,17 +186,31 @@ function initLmc()
                               .append(transport)
                               .append(options))
                       .append($('<div></div>')
+                              .attr('id', 'lmcPlInfo')
+                              .addClass('lmcPlInfo'))
+                      .append($('<div></div>')
                               .attr('id', 'lmcPlaylist')
                               .addClass('lmcPlaylist'))));
 
-   updateLmc();
-
-   // calc container size
+   // calc container size - before the update, it scrolls the playlist to the current track
 
    $("#container").height($(window).height() - getTotalHeightOf('menu') - getTotalHeightOf('footer') - sab - 5);
    window.onresize = function() {
       $("#container").height($(window).height() - getTotalHeightOf('menu') - getTotalHeightOf('footer') - sab - 5);
    };
+
+   updateLmc();
+}
+
+function updateMiniBar()
+{
+   let transport = $('.lmcTransport');
+
+   if (!transport.length)
+      return;
+
+   $('#lmcMiniBar').toggleClass('lmcMiniVisible',
+                                transport.offset().top + transport.outerHeight() < $('#container').offset().top);
 }
 
 function lmcCurrentPlayer()
@@ -316,6 +357,8 @@ function updateLmc()
 
    $('#lmcCurrentArtist').html(lmcData.current.artist);
    $('#lmcCurrentTitle').html(lmcData.current.title);
+   $('#lmcMiniArtist').html(lmcData.current.artist);
+   $('#lmcMiniTitle').html(lmcData.current.title);
 
    // radio/stream station name. Hide it when the stream delivers no song metadata,
    //   LMS then reports the station in 'title' as well
@@ -365,6 +408,9 @@ function updateLmc()
    if ($('#lmcCoverImage').attr('src') != lmcData.current.cover)
       $('#lmcCoverImage').attr('src', lmcData.current.cover);
 
+   if ($('#lmcMiniCover').attr('src') != lmcData.current.cover)
+      $('#lmcMiniCover').attr('src', lmcData.current.cover);
+
    if (lmcData.state.mode == 'play' && !progressTrigger) {
       // console.log("starting progress timer!");
       progressTrigger = setInterval(function() {
@@ -374,6 +420,7 @@ function updateLmc()
 
    updateButtons();
    updatePlaylist();
+   updateMiniBar();
 }
 
 function updateButtons()
@@ -385,8 +432,18 @@ function updateButtons()
    $('#btnLmcPlay').toggleClass('hidden', mode == 'play');
    $('#btnLmcPause').toggleClass('hidden', mode != 'play');
    $('#btnLmcStop').toggleClass('lmcActive', mode == 'stop');
+   $('#btnLmcMiniPlay').toggleClass('mdi-play', mode != 'play')
+      .toggleClass('mdi-pause', mode == 'play')
+      .attr('title', mode == 'play' ? 'Pause' : 'Play');
 
-   $('#btnLmcRepeat').toggleClass('lmcActive', !!lmcData.state.plRepeat);
+   // repeat: 0 off, 1 current track, 2 whole playlist
+
+   let repeat = lmcData.state.plRepeat;
+   $('#btnLmcRepeat').toggleClass('lmcActive', !!repeat)
+      .toggleClass('mdi-repeat', repeat != 1)
+      .toggleClass('mdi-repeat-once', repeat == 1)
+      .attr('title', 'Wiederholen: ' + (repeat == 1 ? 'aktueller Titel' : repeat == 2 ? 'ganze Liste' : 'aus'));
+
    $('#btnLmcShuffle').toggleClass('lmcActive', !!lmcData.state.plShuffle);
 
    // the random mix (LMS plugin RandomPlay) refills only an unshuffled playlist
@@ -418,33 +475,95 @@ const lmcSources = {
    'other'   : { 'icon' : 'mdi-web',          'name' : 'Sonstige' }
 };
 
-var lmcPlStartWith = -1;
+var lmcPlCurrent = null;       // { index, title } of the current track at the last update
+var lmcPlShowPlayed = false;   // small screens: show the played tracks too
+
+// '3 h 12 min' / '12 min'
+
+function lmcFormatDuration(seconds)
+{
+   let minutes = Math.round(seconds / 60);
+
+   return minutes >= 60 ? parseInt(minutes / 60) + ' h ' + (minutes % 60) + ' min' : minutes + ' min';
+}
+
+// line above the playlist: position, count, played tracks, total and remaining time
+
+function updatePlaylistInfo()
+{
+   let playlist = lmcData.playlist || [];
+
+   if (!playlist.length) {
+      $('#lmcPlInfo').text('Die Playlist ist leer');
+      return;
+   }
+
+   let plIndex = lmcData.state.plIndex;
+   let total = 0;
+   let remaining = 0;
+   let unknown = false;     // streams have no duration
+
+   playlist.forEach(function(track, i) {
+      total += track.duration || 0;
+      unknown = unknown || !track.duration;
+
+      if (i >= plIndex)
+         remaining += track.duration || 0;
+   });
+
+   remaining = Math.max(remaining - (lmcData.state.trackTime || 0), 0);
+
+   let atLeast = unknown ? 'mind. ' : '';
+   let info = ['Titel ' + (plIndex + 1) + ' von ' + playlist.length];
+
+   if (plIndex > 0)
+      info.push(plIndex + ' gespielt');
+
+   if (total > 0) {
+      info.push('gesamt ' + atLeast + lmcFormatDuration(total));
+      info.push('noch ' + atLeast + lmcFormatDuration(remaining));
+   }
+
+   $('#lmcPlInfo').text(info.join(' · '));
+}
 
 function updatePlaylist()
 {
+   updatePlaylistInfo();
+
    // the list is built again on each update - keep the scroll positions of the list and,
    //   on small screens, of the page (#container), else they jump to the top
 
    let plScrollTop = $('#lmcPlaylist').scrollTop();
    let pageScrollTop = $('#container').scrollTop();
+   let isNew = !$('#lmcPlaylist').children().length;
 
    $('#lmcPlaylist').empty();
 
    if (!lmcData.playlist || !lmcData.playlist.length) {
-      lmcPlStartWith = -1;
+      lmcPlCurrent = null;
       return;
    }
 
-   let startWith = lmcData.state.plIndex < 3 ? 0 : lmcData.state.plIndex-2;
-   let visibleCount = parseInt($('#lmcPlaylist').innerHeight() / 60);
+   // on small screens the whole page scrolls instead of the list, there the
+   //   played tracks (except the last two) are shown on request only
 
-   if (lmcData.playlist.length - startWith < visibleCount)
-      startWith = lmcData.playlist.length - visibleCount;
+   let plIndex = lmcData.state.plIndex;
+   let listScrolls = $('#lmcPlaylist').css('overflow-y') != 'visible';
+   let startWith = 0;
 
-   if (startWith < 0)
-      startWith = 0;
+   if (!listScrolls && plIndex > 2) {
+      startWith = lmcPlShowPlayed ? 0 : plIndex - 2;
 
-   // console.log("staring playlist display at", startWith, "of", lmcData.playlist.length, " : ", lmcData.playlist[startWith].title, " visibleCount:", visibleCount);
+      $('#lmcPlaylist')
+         .append($('<div></div>')
+                 .addClass('lmcPlShowPlayed')
+                 .text(lmcPlShowPlayed ? 'Gespielte Titel ausblenden' : (plIndex - 2) + ' gespielte Titel anzeigen')
+                 .click(function() {
+                    lmcPlShowPlayed = !lmcPlShowPlayed;
+                    updatePlaylist();
+                 }));
+   }
 
    for (let i = startWith; i < lmcData.playlist.length; i++) {
       let source = lmcSources[lmcData.playlist[i].source] ? lmcData.playlist[i].source : 'other';
@@ -452,13 +571,14 @@ function updatePlaylist()
       $('#lmcPlaylist')
          .append($('<div></div>')
                  .attr('id', 'plItem_' + i)
-                 .addClass('lmcPlItem' + (i == lmcData.state.plIndex ? ' lmcPlCurrent' : ''))
+                 .addClass('lmcPlItem' + (i == plIndex ? ' lmcPlCurrent' : i < plIndex ? ' lmcPlPlayed' : ''))
                  .click(function() {
                     let index = $(this).attr('id').substring($(this).attr('id').indexOf("_") + 1);
                     socket.send({ 'event' : 'lmcaction', 'object' : { 'action' : 'play', 'id' : index } });
                  })
                  .append($('<span></span>')
                          .append($('<img></img>')
+                                 .attr('loading', 'lazy')
                                  .attr('src', lmcData.playlist[i].cover)))
                  .append($('<span></span>')
                          .append($('<div></div>')
@@ -491,12 +611,18 @@ function updatePlaylist()
                 );
    }
 
-   // a new start (other current track) shows the list from its beginning again
+   // scroll to the current track (below the last two played ones) if it has changed, an index
+   //   shifted by one with the same title is only a removed track -> keep the position
 
-   if (startWith == lmcPlStartWith)
-      $('#lmcPlaylist').scrollTop(plScrollTop);
+   let title = lmcData.playlist[plIndex] ? lmcData.playlist[plIndex].title : '';
+   let changed = isNew || !lmcPlCurrent || lmcPlCurrent.title != title || Math.abs(lmcPlCurrent.index - plIndex) > 1;
+   let first = $('#plItem_' + Math.max(plIndex - 2, 0));
 
-   lmcPlStartWith = startWith;
+   if (changed && listScrolls && first.length)
+      plScrollTop = first.offset().top - $('#plItem_0').offset().top;
+
+   $('#lmcPlaylist').scrollTop(plScrollTop);
+   lmcPlCurrent = { 'index' : plIndex, 'title' : title };
    $('#container').scrollTop(pageScrollTop);
 }
 
@@ -520,6 +646,7 @@ function calcProgress()
    let percent = time / (lmcData.current.duration / 100.0);
    $('#lmcTrackProgress').css('display', lmcData.current.duration > 0 ? '' : 'none');
    $('#lmcTrackProgressBar').css('width', percent + '%');
+   $('#lmcMiniProgressBar').css('width', (lmcData.current.duration > 0 ? Math.min(percent, 100) : 0) + '%');
 
    // console.log("setting progress to", paserInt(percent)+'%');
 

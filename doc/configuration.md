@@ -21,6 +21,9 @@ The settings of some categories are explained with their topic, they are only li
   installation for the sun times and the weather, see [sun times](lights.md#sun-times).
 - **Standort aus GPS** (`gpsLocation`): take the position from the GPS receiver instead of latitude / longitude (useful
   in a motorhome); without a current position the last known one is used.
+- **Zeitzone aus GPS** (`gpsTimezone`, default off): time control, rules and sun times in the time zone of the GPS
+  position instead of the one of the system, see [time zone](lights.md#time-zone).
+- **Zeitzonen aktualisieren** (button): loads the borders of the time zones used for it anew.
 - **Intervall der Aufzeichung** (`interval`, seconds, default 60): the interval of the main loop of the daemon, the
   values of the sensors are stored in the database (table `samples`) in this interval, the base of the charts.
 - **Historie [Tage]** (`aggregateHistory`, days, default 365): samples older than this are aggregated, 0 switches the
@@ -32,6 +35,8 @@ The settings of some categories are explained with their topic, they are only li
   [openweathermap.org](https://openweathermap.org/api), enables the weather sensors (`WEA`, forecast for the position
   above); empty = no weather.
 - **Weather Refresh Interval [m]** (`weatherInterval`, minutes, default 15): how often the weather is fetched.
+  The free key allows 60 calls per minute and 1,000,000 per month; OpenWeatherMap recommends at most one call every 10
+  minutes per location, the data isn't updated more often.
 - **Log Eloquence** (`eloquence`, default `Info`): which messages go to the log (syslog), one switch per topic: `Info`,
   `Detail`, `Debug` / `Debug2`, `WebSock`, `Mqtt`, `Db`, `Deconz`, `Weather`, `HomeMatic`, `Lua`, `Lmc`, `Script`,
   `Gps`, ... (the `Debug...` ones are very verbose). Errors are always logged. The option `-l` at the start of

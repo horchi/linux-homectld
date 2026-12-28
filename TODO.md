@@ -3,8 +3,6 @@
 
 - Anzeige der Widget defaults im Sensor Setup als Tab im Info Dialog
 - add write of victron registers to WEBIF
-- config item to edit the /etc/default files of the MQTT services (samsungtv2mqtt, denon2mqtt, w1mqtt, ...)
-  comfortably in the WEBIF (today only the script parameters, by hand), restart of the service after storing
 
 ## HTML widgets - JS snippets
 
@@ -42,7 +40,6 @@
 - pairing / removing is implemented but not yet tested with a real device -> test with the next new actor
 
 ## Light rules / time control
-- time zone: on travel use the time zone of the GPS position (today the one of the system)
 - actor follows actor: e.g. DZL:0x3d (Steckdose Terrasse, Lichterkette) off when HMB:0x01 (Rollladen Terrasse)
   closes - also when closed by hand / earlier; today solved by the same time (22:30) in both time controls
   (09.11.); trigger: state change of an actor (light on/off, blind closed/open/position), action as the rules

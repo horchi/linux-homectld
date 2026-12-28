@@ -753,6 +753,14 @@ int HomeCtl::performSystem(json_t* oObject, long client)
    if (action == "database")
       return performDatabaseStatistic(oObject, client);
 
+   if (action == "timezones-update")
+   {
+      if (!(wsClients[(void*)client].rights & urAdmin))
+         return replyResult(fail, client, "Insufficient rights to update the time zones");
+
+      return zoneUpdateFile(client);
+   }
+
    if (action == "wifis")
       return performWifi(oObject, client);
 

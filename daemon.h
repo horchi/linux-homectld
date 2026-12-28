@@ -911,16 +911,57 @@ class HomeCtl : public cWebInterface, public Service
          bool published {false};         // sensor SUN:0x01 updated with these times
       };
 
+      bool gpsPosition(GpsCoordinate& c);                     // current or last known position of the receiver
       GpsCoordinate location(bool* fromGps = nullptr);        // position for sun times and weather (config or GPS)
       static std::string placeName(const GpsCoordinate& pos);       // name of the place (OpenStreetMap) for the weather
       bool sunCalc(bool force = false);                       // recalculate on a new day / moved position
       int sunUpdate(bool force = false);                      // sunCalc() and the sensor SUN:0x01
       int sun2Json(json_t* obj);
+      static bool sunEvent(time_t day, double lat, double lng, double zenith, bool rising, time_t& at, bool& alwaysUp);
       static void sunTimesOf(time_t day, SunTimes& st);              // the sun times of a day at the position of 'st'
       int sunResolve(const char* ref, int offset, uint& hhmm, const SunTimes* times = nullptr);   // "HH:MM" or dawn|sunrise|sunset|dusk + offset -> HHMM (times of today or of 'times')
       static bool rangeDateValid(json_t* jRange, time_t t);          // time range valid on this day ("dateFrom" / "dateTo")
 
       static void sunPosition(time_t t, double lat, double lng, double& azimuth, double& elevation);
+
+      // time zone of the GPS position (timezone.c)
+
+      struct ZoneBorders
+      {
+         struct Point { int32_t lon {0}; int32_t lat {0}; };             // [1/100000 degree]
+         struct Ring { uint32_t zone {0}; Point min; Point max; std::vector<Point> points; };
+
+         std::string release;                                 // empty: not loaded
+         int32_t west {0}, south {0}, east {0}, north {0};
+         std::vector<std::string> names;
+         std::vector<Ring> rings;
+
+         bool load(const std::string& file);
+         std::string zoneAt(const GpsCoordinate& pos) const;
+      };
+
+      struct ZoneFileUpdate
+      {
+         std::atomic<bool> active {false};
+         std::atomic<bool> done {false};                      // set by the thread as last
+         long client {0};
+         std::string result;
+      };
+
+      static void zoneLocaltime(time_t t, struct tm& tm);
+      static time_t zoneTimeOf(time_t day, uint hhmm);        // time HHMM of the day of 'day'
+      static time_t zoneMidnightOf(time_t t);
+      static int zoneHhmm(time_t t);
+      static std::string zoneHhmmText(time_t t);              // "HH:MM"
+      static std::string zoneName();                          // empty: zone of the system
+      bool zoneSet(const std::string& name);
+      void zoneLoad();
+      int zoneUpdateFile(long client);                        // new borders by the script, in a thread
+      void zoneCheckUpdateFile();                             // its result, called by the main loop
+      static void zoneStore(cDbTable* table, const char* field);      // zoneName() if known (tours and their events)
+      static json_t* zone2Json(cDbTable* table, const char* field);   // null if not known
+      void zoneConfigure(bool initial);
+      void zoneUpdate();
 
       // shading of the blinds (shade.c)
 
@@ -1111,6 +1152,7 @@ class HomeCtl : public cWebInterface, public Service
       int actorTimesDue(const char* type, uint address, json_t* oSettings, time_t from, time_t to, std::vector<ActorTimeAction>& actions);
       int actorTimeAction(const ActorTimeAction& action);
       time_t actorTimesCheckedAt {0};
+      long actorTimesShift {0};                             // [s] clock put forward by a new time zone, fixed times to look back
 
       // catch up the limits missed during a stop / power off (sun.c): the time up to which the limits are
       //  checked is stored once a minute, at the start the limits since then are done (up to 2 h back,
@@ -1500,6 +1542,11 @@ class HomeCtl : public cWebInterface, public Service
 
       GpsCoordinate gpsCoordinate;
       bool gpsLocation {false};                             // config: position for sun times / weather from GPS
+      bool gpsTimezone {false};                             // config: time control and sun times in the time zone of the GPS position
+      GpsCoordinate zonePosition;                           // position of the last time zone lookup
+      ZoneBorders zoneBorders;                              // only loaded with gpsTimezone
+      ZoneFileUpdate zoneFileUpdate;
+      time_t zoneFileRetryAt {0};
       SunTimes sunTimes;
       static constexpr uint gpsCoordinateAddress {0x0a};    // GPS sensor 'Coordinate' (text 'lat/lng')
       static constexpr uint gpsFixAddress {0x00};           // GPS sensor 'Sat State' (state: fix)

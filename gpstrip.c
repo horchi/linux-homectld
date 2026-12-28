@@ -430,6 +430,7 @@ int HomeCtl::gpsTrip2Json(json_t* obj, long id)
       long points;
       long odometer;
       long odometerEnd;
+      std::string tz;               // time zone at the start, empty if not known
    };
 
    std::vector<Tour> tours;
@@ -451,7 +452,8 @@ int HomeCtl::gpsTrip2Json(json_t* obj, long id)
                         isActive ? gpsTour.distance : tableGpsTours->getFloatValue("DISTANCE"),
                         isActive ? gpsTour.pauseTime + (gpsTour.paused ? now - gpsTour.pausedAt : 0) : tableGpsTours->getIntValue("PAUSETIME"),
                         isActive ? gpsTour.points : tableGpsTours->getIntValue("POINTS"),
-                        tableGpsTours->getIntValue("ODOMETER"), tableGpsTours->getIntValue("ODOMETEREND") });
+                        tableGpsTours->getIntValue("ODOMETER"), tableGpsTours->getIntValue("ODOMETEREND"),
+                        tableGpsTours->getStrValue("TZ") });
    }
 
    selectGpsTours->freeResult();
@@ -538,6 +540,7 @@ int HomeCtl::gpsTrip2Json(json_t* obj, long id)
       json_object_set_new(oTour, "id", json_integer(tour.id));
       json_object_set_new(oTour, "name", json_string(tour.name.c_str()));
       json_object_set_new(oTour, "start", json_integer(tour.start));
+      json_object_set_new(oTour, "tz", tour.tz.empty() ? json_null() : json_string(tour.tz.c_str()));
       json_object_set_new(oTour, "stop", tour.active ? json_null() : json_integer(tour.stop));
       json_object_set_new(oTour, "distance", json_real(tour.distance));
       json_object_set_new(oTour, "ferryDistance", json_real(tourFerryDistance));
@@ -597,6 +600,7 @@ int HomeCtl::gpsTrip2Json(json_t* obj, long id)
       json_object_set_new(oCost, "amount", json_real(0.0));
       json_object_set_new(oCost, "price", json_real(price));
       json_object_set_new(oCost, "note", json_string(tableGpsTourEvents->getStrValue("NOTE")));
+      json_object_set_new(oCost, "tz", zone2Json(tableGpsTourEvents, "TZ"));
       costs.push_back(oCost);
    }
 
@@ -669,6 +673,7 @@ int HomeCtl::gpsTrip2Json(json_t* obj, long id)
       json_object_set_new(oStop, "full", json_boolean(full));
       json_object_set_new(oStop, "price", json_real(tableGpsTourEvents->getFloatValue("PRICE")));
       json_object_set_new(oStop, "note", json_string(tableGpsTourEvents->getStrValue("NOTE")));
+      json_object_set_new(oStop, "tz", zone2Json(tableGpsTourEvents, "TZ"));
       costs.push_back(oStop);
 
       if (!chainStarted)            // the first fuel stop of the trip

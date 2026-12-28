@@ -409,6 +409,7 @@ int HomeCtl::lmcPlaylist2Json(json_t* obj)
       json_object_set_new(oTrack, "title", json_string(track->title.c_str()));
       json_object_set_new(oTrack, "artist", json_string(track->artist.c_str()));
       json_object_set_new(oTrack, "album", json_string(track->album.c_str()));
+      json_object_set_new(oTrack, "duration", json_integer(track->duration));
       json_object_set_new(oTrack, "favorite", json_boolean(track->favorite));
       json_object_set_new(oTrack, "source", json_string(lmcTrackSource(track->file)));
 
@@ -819,7 +820,12 @@ int HomeCtl::performLmcAction(json_t* oObject, long client)
    else if (action == "nextTrack")
       lmc->restQuery("playlist", {"index", "+1"});
    else if (action == "repeat")
-      lmc->restQuery("playlist", {"repeat"});
+   {
+      // off (0) -> whole playlist (2) -> current track (1) -> off
+
+      int repeat {lmc->getPlayerState()->plRepeat};
+      lmc->restQuery("playlist", {"repeat", repeat == 0 ? "2" : repeat == 2 ? "1" : "0"});
+   }
    else if (action == "shuffle")
    {
       // the random mix (plugin RandomPlay) refills only an unshuffled playlist

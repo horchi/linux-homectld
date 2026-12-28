@@ -1789,6 +1789,8 @@ int HomeCtl::readConfiguration(bool initial)
    getConfigItem("longitude", longitude);
    getConfigItem("gpsLocation", gpsLocation, false);
 
+   zoneConfigure(initial);
+
    if (!initial)
       sunUpdate(true);
 
@@ -2003,6 +2005,7 @@ int HomeCtl::meanwhile()
    homeMaticCheckRequests();
    performMqttRequests();
    haspCheckUpload();        // openHASP panel: result of the upload thread, messages after sending the pages
+   zoneCheckUpdateFile();    // result of the update of the time zone borders
    sceneProcess();
    performJobs();
    performLmcUpdates();
@@ -2086,6 +2089,11 @@ int HomeCtl::loop()
          {
             LogDuration ld("updateWeather", eloLoopTimings);
             updateWeather();
+         }
+
+         {
+            LogDuration ld("zoneUpdate", eloLoopTimings);
+            zoneUpdate();
          }
 
          sunUpdate();

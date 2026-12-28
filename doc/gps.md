@@ -110,6 +110,13 @@ view is not offered.
 - *Zentrieren* (button on the map) brings the whole route into view
 
 <a id="gps-fuel"></a>
+## Local time
+
+With *Daemon -> Zeitzone aus GPS* (see [time zone](lights.md#time-zone)) each tour and each event stores the time zone of
+the place additionally (tour start / end, ferry departure / arrival). The WEBIF shows them in this local time, marked by
+*(Ortszeit)* if it differs from the time of the browser. The stored times themselves, the track points and the trips are not
+changed. Without a stored time zone (tours recorded before, option off) the time zone of the browser is used.
+
 ## Fuel stops and consumption
 
 - *Map -> Tankstopps* (gas station icon) lists all fuel stops: the ones entered during tours (with a

@@ -408,7 +408,7 @@ int HomeCtl::lightRuleApply(const char* key, json_t* jRule, const LightRuleEvent
 
       if (sunResolve(getStringFromJson(jCond, "start"), getIntFromJson(jCond, "startOffset", 0), r.from) == success &&
           sunResolve(getStringFromJson(jCond, "end"), getIntFromJson(jCond, "endOffset", 0), r.to) == success &&
-          !r.inRange(l2hhmm(time(0))))
+          !r.inRange(zoneHhmm(time(0))))
       {
          tell(eloDetail, "Light rule '%s': outside of the time range, ignored", key);
          return done;

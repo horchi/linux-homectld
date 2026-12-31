@@ -2165,6 +2165,23 @@ function initMeter(key, widget, fact, neededScaleMax, value)
    dashboardGauges[fact.type + fact.address].draw();
 }
 
+// set the value of a canvas gauge
+//   In a hidden tab the browser runs no animation frames. If the same value arrives again while the animation
+//   is pending the gauge library cancels it without drawing, a different value ends at the outdated one.
+//   Therefore cancel a pending animation here (options.value is always the drawn value) and draw without
+//   animation while hidden.
+
+function setMeterValue(gauge, value)
+{
+   if (gauge.animation.frame) {
+      gauge.animation.cancel();
+      delete gauge._value;
+   }
+
+   gauge.options.animation = !document.hidden;
+   gauge.value = value;
+}
+
 function initLightColorDialog()
 {
    // mode 'Farbe' (color wheel, RGB) | 'Weiß' (color temperature, the own white LEDs of RGB+CCT lights),
@@ -3734,7 +3751,7 @@ function updateWidget(sensor, refresh, widget)
          let gauge = dashboardGauges[fact.type + fact.address];
 
          if (gauge != null)
-            gauge.value = value;
+            setMeterValue(gauge, value);
          else
             console.log("Missing gauge instance for " + '#widget' + fact.type + fact.address);
 

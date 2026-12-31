@@ -5,8 +5,8 @@
  *
  */
 
-#define _VERSION     "0.1.121"
-#define VERSION_DATE "27.12.2026"
+#define _VERSION     "0.1.122"
+#define VERSION_DATE "28.12.2026"
 
 #ifdef GIT_REV
 #  define VERSION _VERSION "-GIT" GIT_REV
@@ -16,6 +16,9 @@
 
 /*
  * ----------------------------------------
+
+2026-12-28: version 0.1.122
+    - bugfix: dashboard: gauges showed outdated values after the tab was in the background
 
 2026-12-27: version 0.1.121
     - change: LMC: playlist shows the played tracks too

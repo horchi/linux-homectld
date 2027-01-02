@@ -1,4 +1,4 @@
-[← Back to the overview](../README.md)
+[← Back to the overview](../README.md) | [Deutsch](de/lights.md)
 
 # Light and Blind Control
 

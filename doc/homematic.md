@@ -1,4 +1,4 @@
-[← Back to the overview](../README.md)
+[← Back to the overview](../README.md) | [Deutsch](de/homematic.md)
 
 # HomeMatic
 
@@ -62,11 +62,11 @@ synchronizes its position).
 
 Close the blind `HMB:2` completely via Node-RED / CCU (MQTT):
 ```
-mosquitto_pub --quiet -L mqtt://192.168.200.101:1883/homectld2mqtt/nodered -m '{ "id":"HMB:2","bri":0 }'
+mosquitto_pub --quiet -L mqtt://192.168.1.101:1883/homectld2mqtt/nodered -m '{ "id":"HMB:2","bri":0 }'
 ```
 to 50 %:
 ```
-mosquitto_pub --quiet -L mqtt://192.168.200.101:1883/homectld2mqtt/nodered -m '{ "id":"HMB:2","bri":50 }'
+mosquitto_pub --quiet -L mqtt://192.168.1.101:1883/homectld2mqtt/nodered -m '{ "id":"HMB:2","bri":50 }'
 ```
 
 [← Back to the overview](../README.md)

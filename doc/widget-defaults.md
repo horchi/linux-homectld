@@ -1,3 +1,5 @@
+[← Back to the overview](../README.md) | [Deutsch](de/widget-defaults.md)
+
 # Widget Defaults
 
 When a sensor brings no widget settings of its own, homectld takes the defaults of a new widget (widget
@@ -107,3 +109,5 @@ title of the deCONZ sensor group:
 
 A rule of `symbols` without criteria in the user file matches all sensors, then none of the delivered
 symbol rules is used any more.
+
+[← Back to the overview](../README.md)

@@ -403,6 +403,19 @@ class HomeCtl : public cWebInterface, public Service
       int initLua();                                       // the bindings of the LUA scripts (luabind.c)
       virtual int performJobs() { return done; }           // called every loop (1 second)
       int dispatchClientRequest();
+      int dispatchApiRequests();                           // HTTP interface (webapi.c)
+
+      struct ApiUser
+      {
+         std::string name;
+         uint rights {0};
+         std::string shortcuts;       // JSON
+      };
+
+      int performApiRequest(const cWebSock::ApiRequest& request, std::string& text);
+      int performApiSwitch(const ApiUser& user, const std::string& sensor, const std::string& action, std::string& text);
+      int performShortcuts(json_t* oObject, long client);
+      bool isSwitchable(const std::string& type, uint addr);
       virtual int dispatchSpecialRequest(Event event, json_t* oObject, long client) { return ignore; }
       virtual int dispatchMqttHaCommandRequest(json_t* jData, const char* topic);
       virtual int dispatchNodeRedCommands(const char* topic, json_t* jObject);

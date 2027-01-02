@@ -1,4 +1,4 @@
-[← Back to the overview](../README.md)
+[← Back to the overview](../README.md) | [Deutsch](de/deconz.md)
 
 <a id="deconz"></a>
 # deCONZ (Zigbee)
@@ -27,7 +27,7 @@ The sensors appear in *Setup -> IO Setup* in the sections *DECONZ Lampen*, *DECO
 1. Install and start deCONZ (package or docker container).
    For the stick use the path below `/dev/serial/by-id/`, it doesn't change with other USB devices.
 2. WEBIF *Setup -> Konfiguration -> DECONZ*: set *deCONZ HTTP URL* to host and port of the REST API of deCONZ,
-   e.g. `192.168.200.101:8081` (an `http://` in front is skipped), leave *deCONZ API key* empty
+   e.g. `192.168.1.101:8081` (an `http://` in front is skipped), leave *deCONZ API key* empty
 3. In Phoscon unlock the gateway for apps (*Settings -> Gateway -> Advanced -> Authenticate app*) and press
    *API-Key holen* on the page *Setup -> Zigbee* within the 60 seconds (or restart homectld within them:
    `systemctl restart homectld`). homectld registers itself, stores the key as *deCONZ API key*, reads all
@@ -39,7 +39,7 @@ The sensors appear in *Setup -> IO Setup* in the sections *DECONZ Lampen*, *DECO
 The events (buttons, motion, values, lights switched elsewhere) come by the websocket of deCONZ. It runs on the
 host of the *deCONZ HTTP URL*, the port is reported by deCONZ itself (its config `websocketport`, set in deCONZ
 resp. its docker container), if it can't be queried 443 is taken. The log shows it at the start:
-`DECONZ: Websocket at '192.168.200.101:443'`.
+`DECONZ: Websocket at '192.168.1.101:443'`.
 
 If deCONZ forgets the API key after a restart (it isn't stored in its database), it can be entered there by hand:
 ```
@@ -86,7 +86,7 @@ each sensor reports the next time, and homectld takes these old values when it r
 - internal resources of deCONZ are skipped: *Daylight*, *CLIPDaylightOffset* (day segments of Phoscon) and
   *Configuration tool* (the coordinator itself)
 - the info dialog of the dashboard (click on the title of the widget) and the *Info* button of the sensor setup
-  show the MAC of the device as the deCONZ log shows it (e.g. `00158D0002310239`) and in the tab *JSON* the
+  show the MAC of the device as the deCONZ log shows it (e.g. `00158D0001234567`) and in the tab *JSON* the
   last event of deCONZ
 - devices on battery show the battery charge (info dialog, column *Batterie* of the sensor setup), also from
   the battery events of deCONZ and for switches already at the init

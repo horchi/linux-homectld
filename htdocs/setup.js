@@ -113,6 +113,13 @@ function configHelpButton(item)
    if (title.includes(': '))
       terms.push(title.substring(title.indexOf(': ') + 2));
 
+   return helpButton(target, title, terms);
+}
+
+// a '?' opening the section 'target' of the help in a dialog
+
+function helpButton(target, title, terms = [])
+{
    return $('<span></span>')
       .addClass('mdi mdi-help-circle-outline cfgHelp')
       .attr('title', 'Hilfe')

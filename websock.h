@@ -113,6 +113,27 @@ class cWebSock : public cWebService
          std::string buffer;   // for chunked messages
       };
 
+      // request to '/api/...' (webapi.c)
+
+      struct ApiRequest
+      {
+         lws* wsi {};
+         bool list {false};            // '/api/shortcuts' - the list of the user, else '/api/switch'
+         bool post {false};
+         std::string token;
+         std::string body;
+         std::string sensor;
+         std::string action;
+         int status {0};               // HTTP status, set with the answer
+         std::string text;
+         bool waitForBody {false};
+         bool dispatched {false};      // taken by the main loop
+         bool triggered {false};       // writable callback requested
+         bool headerSent {false};
+
+         void answer(int s, const std::string& t) { status = s; text = t; }
+      };
+
       cWebSock(cWebInterface* aProcess, const char* aHttpPath);
       cWebSock(const cWebSock&) = delete;
       cWebSock& operator=(const cWebSock&) = delete;
@@ -131,6 +152,8 @@ class cWebSock : public cWebService
       static void setVdrUrls(const std::map<std::string,std::string>& urls);
       static void setProxyToken(const std::string& token, bool allowed);
       static void clearProxyTokens();
+      static bool apiNextRequest(unsigned long& id, ApiRequest& request);
+      static void apiAnswer(unsigned long id, int status, const std::string& text);
 
    private:
 
@@ -170,6 +193,15 @@ class cWebSock : public cWebService
       static int serveImageData(lws* wsi, const char* data, int size, bool allowSvg, const char* what);
       static int serveData(lws* wsi, const char* data, int size, const char* mime, const char* cacheControl,
                            const char* csp, const char* what);
+
+      // HTTP interface to switch a sensor (see webapi.c)
+
+      static int apiRequest(lws* wsi, const char* url);
+      static void apiBody(const lws* wsi, const char* data, size_t len);
+      static void apiBodyComplete(const lws* wsi);
+      static void apiClosed(const lws* wsi);
+      static void apiService();
+      static int apiWrite(lws* wsi);
 
       // callback methods
 
@@ -234,4 +266,7 @@ class cWebSock : public cWebService
       static std::map<std::string,std::string> vdrUrls;   // name -> 'host:port' of osd2web (config 'vdr')
       static std::set<std::string> proxyTokens;           // tokens of users with control rights (VDR proxy)
       static cMyMutex vdrMutex;
+      static std::map<unsigned long,ApiRequest> apiRequests;
+      static unsigned long apiLastId;
+      static cMyMutex apiMutex;
 };

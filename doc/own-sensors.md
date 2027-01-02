@@ -1,4 +1,4 @@
-[← Back to the overview](../README.md)
+[← Back to the overview](../README.md) | [Deutsch](de/own-sensors.md)
 
 <a id="own-sensors"></a>
 # Own Sensors (MQTT Interface)

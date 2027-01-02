@@ -247,6 +247,7 @@ int cWebSock::service(ThreadControl* threadCtl)
    lws_service(context, 100);
 #endif
 
+   apiService();
    threadCtl->webSock->performData(cWebSock::mtData);
 
    if (nextWebSocketPing < time(0))
@@ -359,6 +360,11 @@ int cWebSock::callbackHttp(lws* wsi, lws_callback_reasons reason, void* user, vo
          if (strncmp(url, "/osd2web/", strlen("/osd2web/")) == 0)
             return serveVdrFile(wsi, url) == success ? 0 : -1;
 
+         // switch a sensor, e.g. by the iOS 'Shortcuts' (webapi.c)
+
+         if (strncmp(url, "/api/", strlen("/api/")) == 0)
+            return apiRequest(wsi, url) == success ? 0 : -1;
+
          // security, force httpPath path to inhibit access to the whole filesystem
 
          char* file {};
@@ -404,13 +410,7 @@ int cWebSock::callbackHttp(lws* wsi, lws_callback_reasons reason, void* user, vo
 
       case LWS_CALLBACK_HTTP_BODY:     // 13 - incoming message body - POST
       {
-         /*
-         const char* message = (const char*)in;
-         int s = lws_hdr_total_length(wsi, WSI_TOKEN_POST_URI);
-
-         tell(eloDebugWebSock, "DEBUG: Got unecpected LWS_CALLBACK_HTTP_BODY with [%.*s] lws_hdr_total_length is (%d)",
-              (int)len+1, message, s)
-         */;
+         apiBody(wsi, (const char*)in, len);
          break;
       }
 
@@ -450,7 +450,7 @@ int cWebSock::callbackHttp(lws* wsi, lws_callback_reasons reason, void* user, vo
          if (lws_http_transaction_completed(wsi))
             return -1;
          */
-         break;
+         return apiWrite(wsi);
       }
 
       case LWS_CALLBACK_HTTP_FILE_COMPLETION:     // 15
@@ -472,6 +472,7 @@ int cWebSock::callbackHttp(lws* wsi, lws_callback_reasons reason, void* user, vo
       case LWS_CALLBACK_CLOSED_HTTP:              // 5
       {
          // tell(eloAlways, "LWS_CALLBACK_CLOSED_HTTP %p\n", (void*)wsi);
+         apiClosed(wsi);
          break;
       }
 
@@ -483,6 +484,18 @@ int cWebSock::callbackHttp(lws* wsi, lws_callback_reasons reason, void* user, vo
 
          tell(eloDebugWebSock, "DEBUG: Got LWS_CALLBACK_CLOSED for client '%s' (%p)", clientInfo.c_str(), (void*)wsi);
          atLogout(wsi, "Client connection closed", clientInfo.c_str());
+         break;
+      }
+
+      case LWS_CALLBACK_HTTP_BODY_COMPLETION:
+      {
+         apiBodyComplete(wsi);
+         break;
+      }
+
+      case LWS_CALLBACK_WSI_DESTROY:
+      {
+         apiClosed(wsi);
          break;
       }
 
@@ -498,7 +511,6 @@ int cWebSock::callbackHttp(lws* wsi, lws_callback_reasons reason, void* user, vo
       case LWS_CALLBACK_FILTER_NETWORK_CONNECTION:
       case LWS_CALLBACK_ADD_POLL_FD:
       case LWS_CALLBACK_DEL_POLL_FD:
-      case LWS_CALLBACK_WSI_DESTROY:
       case LWS_CALLBACK_CHANGE_MODE_POLL_FD:
       case LWS_CALLBACK_LOCK_POLL:
       case LWS_CALLBACK_UNLOCK_POLL:
@@ -506,7 +518,6 @@ int cWebSock::callbackHttp(lws* wsi, lws_callback_reasons reason, void* user, vo
       case LWS_CALLBACK_HTTP_BIND_PROTOCOL:       // 49
       case LWS_CALLBACK_HTTP_DROP_PROTOCOL:       // 50
       case LWS_CALLBACK_EVENT_WAIT_CANCELLED:
-      case LWS_CALLBACK_HTTP_BODY_COMPLETION:
       case LWS_CALLBACK_VHOST_CERT_AGING:
          break;
 

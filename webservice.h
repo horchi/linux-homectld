@@ -72,6 +72,7 @@ class cWebService
          evP4Pellets,
          evP4PelletsAdd,
          evVdrWakeup,
+         evShortcuts,          // the list of the user for the smartphone (webapi.c)
 
          evCount
       };

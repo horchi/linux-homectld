@@ -1,4 +1,4 @@
-[← Back to the overview](../README.md)
+[← Back to the overview](../README.md) | [Deutsch](de/standalone-server.md)
 
 # Stand Alone Server (camper)
 
@@ -31,12 +31,13 @@ and adjust the settings, such as the IP address, to your preferences.
 The route set there can be deleted, but it generally doesn't cause any problems. In my setup,
 it is used to route SatIp broadcat signals from the Minisatip service which I'm running on the Odroid.
 
+<a id="dnsdhcp"></a>
 ## DNS/DHCP
 
 ```apt -y install dnsmasq dnsmasq-utils```
 
 if you call 'make install' of the homectld AFTER the install of dnsmasq the setup (/etc/dnsmasq*) will prepared automatically,
-just adjust your inrternal internal subnet by setting ```SUBNET = SUBNET = 192.168.220``` in Make.user (to your subnet)
+just adjust your inrternal internal subnet by setting ```SUBNET = 192.168.220``` in Make.user (to your subnet)
 
 The page *Setup -> dnsmasq* (admin only, offered if a `dhcp-range` is configured in `/etc/dnsmasq.conf` or
 `/etc/dnsmasq.d/`) shows the devices of the DHCP server:

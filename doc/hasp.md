@@ -1,4 +1,4 @@
-[← Back to the overview](../README.md)
+[← Back to the overview](../README.md) | [Deutsch](de/hasp.md)
 
 <a id="hasp-panel"></a>
 # HASP Panel (openHASP Display)

@@ -155,12 +155,16 @@
    opacity: 1;
 }
 
-.helpDialog.markdown-body {
-   padding: 4px 8px;
+/* the markdown style has light text, it needs a dark background (the dialogs are light in all themes) */
+
+.ui-dialog .helpDialog.markdown-body {
+   padding: 10px 14px;
+   background-color: var(--dialogBackgroundDark);
+   border-radius: 6px;
 }
 
 .helpDialog .helpMatch {
-   background: var(--neutral1);
+   background: rgba(68, 147, 248, 0.25);
    border-left: 3px solid var(--blue);
    padding-left: 6px;
    border-radius: 2px;

@@ -107,6 +107,7 @@ int HomeCtl::dispatchClientRequest()
             case evP4Pellets:           status = performP4Pellets(oObject, client);      break;
             case evP4PelletsAdd:        status = performP4PelletsAdd(oObject, client);   break;
             case evVdrWakeup:           status = performVdrWakeup(oObject, client);      break;
+            case evShortcuts:           status = performShortcuts(oObject, client);      break;
             default:
             {
                if (dispatchSpecialRequest(event,oObject, client) == ignore)
@@ -181,6 +182,7 @@ bool HomeCtl::checkRights(long client, Event event, json_t* oObject)
       case evP4Pellets:           return rights & urControl;   // the pellet deliveries of the S 3200 (like the p4d)
       case evP4PelletsAdd:        return rights & urFullControl;
       case evVdrWakeup:           return rights & urControl;
+      case evShortcuts:           return rights & urControl;   // the own list only
       case evP4Errors:            return rights & urView;      // the error list of the S 3200
       case evP4Raw:               return rights & urView;      // a command as JSON to the service p4mqttd, writing is checked in performP4Raw()
       case evP4Cmd:               return rights & urSettings;  // writes to the heating control (parameters, time programs), reads the menu again
@@ -2754,6 +2756,11 @@ int HomeCtl::config2Json(json_t* obj)
 
    selectAllConfig->freeResult();
 
+   // not a config item - language of the system (LANG), used by the help with 'helpLanguage' Automatisch
+
+   const char* locale {setlocale(LC_MESSAGES, nullptr)};
+   json_object_set_new(obj, "systemLanguage", json_string(locale && strncmp(locale, "de", 2) == 0 ? "de" : "en"));
+
    // not a config item - the tab 'Aktivitäten' is offered when the Garmin login exists
 
    json_object_set_new(obj, "garminAvailable", json_string(garminConfigured() ? "1" : "0"));
@@ -3019,6 +3026,14 @@ int HomeCtl::configChoice2json(json_t* obj, const char* name)
       json_array_append_new(oArray, json_string("Aus"));
       json_array_append_new(oArray, json_string("Node-RED"));
       json_array_append_new(oArray, json_string("hmmqtt"));
+      json_object_set_new(obj, "options", oArray);
+   }
+   else if (strcmp(name, "helpLanguage") == 0)
+   {
+      json_t* oArray {json_array()};
+      json_array_append_new(oArray, json_string("Automatisch"));
+      json_array_append_new(oArray, json_string("Deutsch"));
+      json_array_append_new(oArray, json_string("English"));
       json_object_set_new(obj, "options", oArray);
    }
    else if (strcmp(name, "style") == 0)
@@ -3350,6 +3365,8 @@ int HomeCtl::valueFacts2Json(json_t* obj, bool filterActive)
          json_object_set_new(oData, "blind", json_true());
       if (isRuleSource(type))
          json_object_set_new(oData, "ruleSource", json_true());
+      if (tableValueFacts->getIntValue("RIGHTS") & urControl && isSwitchable(type, address))
+         json_object_set_new(oData, "switchable", json_true());      // also by the HTTP interface (webapi.c)
 
       if (type == "AI" || type.starts_with("ADS"))
       {

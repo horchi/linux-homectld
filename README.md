@@ -1,3 +1,5 @@
+[Deutsch](doc/de/README.md)
+
 # Linux - Home Control Daemon (homectld)
 
 Written by: *Jörg Wendel (linux at jwendel dot de)*
@@ -75,7 +77,7 @@ If you like the project and want to support it
 | Topic | Content |
 |-------|---------|
 | [Installation](doc/installation.md) | prerequisites, database, build and install, first start, backup, MySQL hints |
-| [WEB Interface](doc/webif.md) | login, URL parameters, iOS home screen app, first steps, script sensors |
+| [WEB Interface](doc/webif.md) | login, URL parameters, iOS home screen app, smartphone shortcuts, first steps, script sensors |
 | [Configuration](doc/configuration.md) | the settings of *Setup -> Konfiguration*: daemon, WEB interface, MQTT, home automation interface, mail, S 3200, pellet filling, VDR, media server |
 | [Widget Defaults](doc/widget-defaults.md) | default widget type, scale, colors and symbols of new widgets, titles / symbols of the sensor groups, own rules in the user file |
 | [Hardware and Interfaces](doc/hardware.md) | One Wire, i2c bus, BMS, RTL-433, CI bus, GPIO, hardware of the pool control |

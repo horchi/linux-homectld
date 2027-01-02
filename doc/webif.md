@@ -1,4 +1,4 @@
-[← Back to the overview](../README.md)
+[← Back to the overview](../README.md) | [Deutsch](de/webif.md)
 
 # The WEB interface
 
@@ -10,7 +10,7 @@ Password: homectl
 
 ## Connect to the WEB interface
 
-The default Port is 61109. You reacg the WEB interface with this url (replace your-ip):
+The default Port is 61109. You reach the WEB interface with this url (replace your-ip):
 
 http://your-ip:61109
 
@@ -44,6 +44,126 @@ The WEB interface can be added to the iOS home screen (Safari -> share -> 'Add t
 as a standalone app then. The status bar is transparent, the menu row is fixed at the top (since iOS 27
 the status bar blurs scrolling content below it, a fixed element stays sharp). Note: iOS caches the
 page settings per icon, after an update of homectld delete and re-add the icon if the layout looks odd.
+
+### Switch by smartphone shortcuts
+
+Single sensors (lights, sockets, blinds, scenes, scripts, ...) can be switched by an icon on the home screen, without
+opening the WEB interface. The daemon provides a HTTP request for it:
+
+```
+POST /api/switch?sensor=<type>:<address>&action=toggle|on|off
+Authorization: Bearer <token>
+```
+
+The URL and the token are found in the info dialog of the widget (click on its title), tab `Kurzbefehl`, each with a
+button to copy it. The token is also on the page of the user (menu `User`). The tab is shown only for sensors the user
+may switch.
+
+There are two ways, they can be combined: a shortcut per sensor (own icon, one tap) or one shortcut for all (shows a
+list to choose from, maintained in the WEB interface).
+
+#### A shortcut per sensor
+
+For iPhone and Android, each with its own steps.
+
+##### iPhone
+
+With the app 'Shortcuts' (Kurzbefehle), the German names in brackets:
+
+1. In the info dialog of the widget, tab `Kurzbefehl`, select the action (`Umschalten`, `Ein`, `Aus`; for blinds `Ein` is
+   up and `Aus` is down) and copy the URL
+2. Create a new shortcut with the action 'Get Contents of URL' (Inhalte von URL abrufen) and paste the URL
+3. Expand the action and set the method to `POST`
+4. Add a header - the German app calls it 'Neue Überschrift', not 'Neues Feld': key `Authorization`, as value paste the
+   token (it starts with `Bearer `). The request body stays empty
+5. Optional: add 'Show Notification' (Mitteilung anzeigen) with the contents of the URL, e.g. `Floor: ein`
+6. Test it with the play button, allow the access to the address at the first time
+7. Choose name, symbol and color and add it to the home screen (Zum Home-Bildschirm)
+
+For the next sensor duplicate the shortcut (long press) and replace URL, name and symbol, the token is kept.
+
+##### Android
+
+With the app 'HTTP Shortcuts' (https://http-shortcuts.rmy.ch), the names of the german app in brackets:
+
+1. In the info dialog of the widget, tab `Kurzbefehl`, select the action and copy the URL
+2. In the app create a 'Regular HTTP Shortcut' (Normaler HTTP Shortcut) with a name and an icon
+3. 'Basic Request Settings' (Allgemeine Einstellungen): method `POST` and the URL
+4. 'Request Headers' (Request-Header): add the header `Authorization`, as value paste the token (it starts with `Bearer `).
+   The request body stays empty
+5. 'Response Handling' (Response-Einstellungen): show the response as toast, e.g. `Floor: ein`
+6. Test it, then long press on the shortcut in the list of the app, 'Place on Home Screen' (Auf Homescreen platzieren)
+
+#### One shortcut for all
+
+Every user has an own list. Entries are added by the button `In meine Liste` of the tab `Kurzbefehl` (the selected action
+belongs to the entry, a blind can be added twice as up and down). On the page of the user (menu `User`) they are
+renamed, sorted and removed. The title starts with an emoji as symbol, it can be changed there too.
+
+Changes of the list need no change of the shortcut, it's created only once. For iPhone and Android, each with its own
+steps.
+
+##### iPhone
+
+With the app 'Shortcuts' (Kurzbefehle), the German names in brackets:
+
+1. 'Get Contents of URL' (Inhalte von URL abrufen): URL of the page of the user (`URL kopieren` at the list), method `GET`,
+   header (Neue Überschrift) `Authorization` with the token, it's on this page too
+2. 'Split Text' (splits a text by a separator, not the 'Teilen' to send something): the contents of the URL by new lines
+3. 'Choose from List' (Aus Liste auswählen, not 'Liste' - this one shows the entries `Eins` and `Zwei`): the split text
+4. 'Get Contents of URL' again: the same URL and header, method `POST`, request body `JSON` with a new field (Neues Feld) of
+   the type text, key `entry`, as value select the variable 'Chosen Item' (Ausgewähltes Objekt)
+5. 'Show Notification' (Mitteilung anzeigen) with the contents of the URL of step 4
+
+To give it to another user remove the token from the steps 1 and 4, with the own token everyone gets the own list.
+
+The requests behind it: `GET /api/shortcuts` returns the titles (one per line), `POST /api/shortcuts` with the JSON body
+`{ "entry" : "<title>" }` switches the entry.
+
+##### Android
+
+In the app 'HTTP Shortcuts' (https://http-shortcuts.rmy.ch) create a 'Scripting Shortcut' (Scripting-Shortcut, below the
+advanced types) with this code. Replace the URL by the one of the page of the user (`URL kopieren` at the list) and
+`Bearer <token>` by the copied token:
+
+```js
+const url = 'http://your-ip:61109/api/shortcuts';
+const auth = { 'Authorization': 'Bearer <token>' };
+
+const text = r => r.response ? r.response.body : r.networkError;
+const list = sendHttpRequest(url, { headers: auth });
+
+if (list.status != 'success') {
+   showDialog(text(list));
+} else {
+   const entry = showSelection(list.response.body.split('\n'));
+
+   if (entry) {
+      showToast(text(sendHttpRequest(url, { method: 'POST', headers: auth, body: JSON.stringify({ entry: entry }) })));
+   }
+}
+```
+
+It shows the list, switches the selected entry and shows the answer.
+
+#### Messages
+
+| Message | Reason |
+|---|---|
+| `Token unbekannt` | header `Authorization` missing, token incomplete or reset |
+| `Nur mit der Methode POST möglich` | the method is still `GET` |
+| `Keine Berechtigung` | the user may not switch this sensor |
+| `Die Liste ist leer` | no entry added to the list of this user |
+| `Eintrag fehlt (Feld 'entry')` | key of the JSON field isn't `entry` or the value is empty |
+| `'...' ist nicht in der Liste` | wrong variable as value, or the entry was renamed meanwhile |
+
+#### Notes
+
+- The token is the one of the login, it belongs to the user with all of his rights. Remove it before you share a
+  shortcut. If a phone gets lost reset the token (setup page of the users, `Reset Token`), all devices of this user
+  have to log in again and need the new token in their shortcuts.
+- With https the phone has to trust the certificate, a self signed one has to be installed on the phone.
+- Test with curl: `curl -X POST -H 'Authorization: Bearer <token>' 'http://your-ip:61109/api/switch?sensor=SCN:0x01&action=on'`
 
 ## First steps with the WEB interface
 

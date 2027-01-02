@@ -1006,6 +1006,48 @@ span > select
    margin-bottom: 6px;
 }
 
+.sensorShortcut {
+   max-width: min(80vw, 500px);  /* widened to the data tab when the dialog opens (dashboard.js) */
+}
+
+.sensorShortcut .sensorRule {
+   padding: 8px 10px;
+}
+
+.sensorShortcut .sensorRuleRow {
+   margin-bottom: 4px;
+}
+
+.sensorShortcut .sensorRuleLabel {
+   flex-basis: 60px;
+   text-align: start;
+}
+
+.sensorShortcut .sensorShortcutAction {
+   align-items: center;
+   margin-bottom: 8px;
+   padding: 0 11px;              /* aligned to the rows in the boxes */
+}
+
+.sensorShortcutButtons {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 8px;
+   margin-top: 8px;
+}
+
+.sensorShortcut .buttonOptions {
+   margin: 0;
+   padding: 4px 12px;
+}
+
+.sensorShortcutUrl {
+   font-family: monospace;
+   overflow-wrap: anywhere;
+   user-select: text;
+   -webkit-user-select: text;
+}
+
 #sensorRulesNext {
    color: var(--blue);
 }

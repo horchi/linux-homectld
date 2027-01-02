@@ -183,6 +183,27 @@
    gap: 6px;
 }
 
+/* the list for the smartphone */
+
+.usrShortcut {
+   display: flex;
+   align-items: center;
+   gap: 4px;
+   margin-bottom: 4px;
+}
+
+.usrShortcut input {
+   flex: 1;
+   min-width: 0;
+   margin: 0;
+}
+
+button.usrShortcutButton {
+   min-width: 32px;
+   margin: 0;
+   flex-shrink: 0;
+}
+
 button.usrAction {
    display: inline-flex;
    align-items: center;

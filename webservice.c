@@ -70,6 +70,7 @@ const char* cWebService::events[] =
    "p4pellets",
    "p4pelletsadd",
    "vdrwakeup",
+   "shortcuts",
 
    0
 };

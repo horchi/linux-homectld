@@ -2912,7 +2912,10 @@ function sensorInfoDialog(key, widget)
 
    let tabs = $('<div></div>').attr('id', 'sensorInfoTabs');
    let dataTab = $('<div></div>').attr('id', 'sensorInfoData');
-   let withTabs = sensor.hasjson || hasRules;
+   let widgettype = widget.widgettype != null ? widget.widgettype : (fact.widget || {}).widgettype;
+   let hasShortcut = fact.switchable && (localStorage.getItem(storagePrefix + 'Rights') & fact.rights)
+       && (fact.dim || [0, 9, 12].includes(parseInt(widgettype)));
+   let withTabs = sensor.hasjson || hasRules || hasShortcut;
 
    if (withTabs) {
       let ul = $('<ul></ul>')
@@ -2920,6 +2923,9 @@ function sensorInfoDialog(key, widget)
 
       if (hasRules)
          ul.append($('<li></li>').append($('<a></a>').attr('href', '#sensorInfoRules').html('Regeln')));
+
+      if (hasShortcut)
+         ul.append($('<li></li>').append($('<a></a>').attr('href', '#sensorInfoShortcut').html('Kurzbefehl')));
 
       if (sensor.hasjson)
          ul.append($('<li></li>').append($('<a></a>').attr('href', '#sensorInfoJson').html('JSON')));
@@ -2964,6 +2970,9 @@ function sensorInfoDialog(key, widget)
 
       tabs.append(rulesTab);
    }
+
+   if (hasShortcut)
+      tabs.append(sensorShortcutTab(key));
 
    if (sensor.hasjson)
       tabs.append($('<div></div>').attr('id', 'sensorInfoJson')
@@ -3182,11 +3191,18 @@ function sensorInfoDialog(key, widget)
       buttons: btns,
       open: function() {
          if (withTabs) {
+            // jQuery UI centers the dialog before the tabs are built (the height of all panels), center it
+            // again with the height of the visible panel
+
+            let dialog = $(this);
+            let center = () => dialog.dialog('option', 'position', { my: 'center', at: 'center', of: window });
+
             $('#sensorInfoTabs').tabs({
                active: 0,                       // always start with 'Daten' (else jQuery UI picks the tab matching location.hash)
                activate: function(event, ui) {
                   if (ui.newPanel.attr('id') == 'sensorInfoJson')
                      socket.send({ "event" : "command", "object" : { "what" : 'sensorjson', "type": fact.type, "address": fact.address } });
+                  center();
                }
             });
 
@@ -3199,6 +3215,8 @@ function sensorInfoDialog(key, widget)
             // the rules may go up to 60vw but at least fill the dialog (on a phone the data tab is wider than 60vw)
 
             $('#sensorInfoRules').css('max-width', Math.max(tabsWidth, window.innerWidth * 0.6) + 'px');
+            $('#sensorInfoShortcut').css('max-width', Math.max(tabsWidth, Math.min(window.innerWidth * 0.8, 500)) + 'px');
+            center();
 
             // fetch the JSON right away (small), so it is there when the tab is opened
 
@@ -3214,6 +3232,84 @@ function sensorInfoDialog(key, widget)
       },
       close: function() { $(this).dialog('destroy').remove();}
    });
+}
+
+// tab 'Kurzbefehl' of the info dialog: URL and token to switch the sensor by a smartphone
+//   (iOS 'Shortcuts', Android 'HTTP Shortcuts'), see webapi.c and doc/webif.md
+
+function sensorShortcutTab(key)
+{
+   let action = 'toggle';
+   let url = () => window.location.origin + '/api/switch?sensor=' + key + '&action=' + action;
+   let urlText = $('<div></div>').addClass('sensorShortcutUrl').text(url());
+   let button = (text, click) => $('<button></button>').attr('type', 'button').addClass('rounded-border buttonOptions')
+       .append($('<span></span>').addClass('mdi mdi-content-copy'))
+       .append($('<span></span>').text(' ' + text))
+       .click(click);
+
+   let select = $('<select></select>').addClass('rounded-border input')
+       .append($('<option></option>').val('toggle').text('Umschalten'))
+       .append($('<option></option>').val('on').text('Ein'))
+       .append($('<option></option>').val('off').text('Aus'))
+       .change(function() { action = $(this).val(); urlText.text(url()); updateList(); });
+
+   // add to / remove from the list of the user
+
+   let listButton = button('', function() {
+      let count = shortcutList.length;
+      shortcutList = shortcutList.filter(e => e.sensor != key || e.action != action);
+      if (shortcutList.length == count)
+         shortcutList.push({ 'title': shortcutTitle(key, action), 'sensor': key, 'action': action });
+      storeShortcutList();
+      updateList();
+   });
+
+   let updateList = function() {
+      let inList = (shortcutList || []).some(e => e.sensor == key && e.action == action);
+      listButton.prop('disabled', shortcutList == null);
+      listButton.find('.mdi').attr('class', 'mdi ' + (inList ? 'mdi-playlist-remove' : 'mdi-playlist-plus'));
+      listButton.find('span:last').text(inList ? ' Aus meiner Liste entfernen' : ' In meine Liste');
+   };
+
+   $(document).off('shortcutlist.info').on('shortcutlist.info', updateList);
+   updateList();
+   loadShortcutList();
+
+   let row = (label, value) => $('<div></div>').addClass('sensorRuleRow')
+       .append($('<span></span>').addClass('sensorRuleLabel').text(label))
+       .append($('<span></span>').append(value));
+
+   let box = (title, anchor) => $('<div></div>').addClass('sensorRule')
+       .append($('<div></div>').addClass('sensorRuleTitle').text(title)
+               .append(helpButton('doc/webif.md#' + anchor, title)));
+
+   return $('<div></div>').attr('id', 'sensorInfoShortcut').addClass('sensorShortcut')
+      .append(row('Aktion', select).addClass('sensorShortcutAction'))
+      .append(box('Ein Kurzbefehl für alles', 'one-shortcut-for-all')
+              .append($('<div></div>').text('Zeigt auf dem Handy die eigene Liste zur Auswahl.'))
+              .append($('<div></div>').addClass('sensorShortcutButtons')
+                      .append(listButton)))
+      .append(box('Eigener Kurzbefehl', 'a-shortcut-per-sensor')
+              .append(row('iPhone', document.createTextNode("App 'Kurzbefehle', Aktion 'Inhalte von URL abrufen'")))
+              .append(row('Android', document.createTextNode("App 'HTTP Shortcuts'")))
+              .append(row('URL', urlText))
+              .append(row('Methode', $('<code></code>').text('POST')))
+              .append(row('Header', $('<code></code>').text('Authorization')))
+              .append(row('Wert', document.createTextNode('das Token')))
+              .append($('<div></div>').addClass('sensorShortcutButtons')
+                      .append(button('URL kopieren', function() { copyText(url(), 'URL', $(this).closest('.ui-dialog')); }))
+                      .append(button('Token kopieren', function() { copyApiToken($(this).closest('.ui-dialog')); }))));
+}
+
+// default title of an entry of the list: emoji by the kind of the sensor, title and action
+
+function shortcutTitle(key, action)
+{
+   let fact = valueFacts[key];
+   let emoji = fact.blind ? '🪟' : fact.light ? '💡' : fact.type == 'SCN' ? '🎬' : fact.type == 'SC' ? '⚙️' : '🔌';
+   let suffix = { 'toggle': '', 'on': fact.blind ? ' auf' : ' ein', 'off': fact.blind ? ' zu' : ' aus' };
+
+   return emoji + ' ' + factTitle(key) + suffix[action];
 }
 
 // event 'nextactions' - the next automatic actions of an output / actor (info dialog, tab 'Regeln'):

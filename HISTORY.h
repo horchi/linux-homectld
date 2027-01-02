@@ -5,8 +5,8 @@
  *
  */
 
-#define _VERSION     "0.1.122"
-#define VERSION_DATE "28.12.2026"
+#define _VERSION     "0.1.123"
+#define VERSION_DATE "01.01.2027"
 
 #ifdef GIT_REV
 #  define VERSION _VERSION "-GIT" GIT_REV
@@ -16,6 +16,13 @@
 
 /*
  * ----------------------------------------
+
+2027-01-01: version 0.1.123
+    - change: WEBIF: faster reconnect when the page returns to the foreground (iOS)
+    - added:  HTTP interface to switch sensors by smartphone shortcuts (iOS, Android), list per user
+    - added:  info dialog: tab 'Kurzbefehl'
+    - added:  help in german (first pages), config item 'Sprache der Hilfe'
+    - bugfix: info dialog not centered, help dialog hard to read
 
 2026-12-28: version 0.1.122
     - bugfix: dashboard: gauges showed outdated values after the tab was in the background

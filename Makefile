@@ -35,7 +35,7 @@ LIBHORCHI    = lib/libhorchi.a
 
 OBJS         = main.o daemon.o frame.o luabind.o wsactions.o hass.o hasp.o gpstour.o gpstrip.o sun.o timezone.o shade.o lightrules.o actors.o freeathome.o scenes.o hmservice.o p4service.o mqttconv.o zigbee.o dnsmasq.o activities.o websock.o webservice.o deconz.o lmc.o lmccom.o
 OBJS        += growatt.o
-OBJS        += config.o p4fill.o vdr.o vdrproxy.o
+OBJS        += config.o p4fill.o vdr.o vdrproxy.o webapi.o
 OBJS        := $(addprefix $(OBJDIR)/,$(OBJS))
 
 CFLAGS      += $(shell $(SQLCFG) --include)
@@ -371,6 +371,11 @@ clean-install:
 activate: install
 	systemctl restart $(TARGET)
 #	tail -f /var/log/$(TARGET).log
+
+# list the missing / outdated german help pages (doc/de)
+
+doc-check:
+	@bash scripts/check-doc-de.sh
 
 cppchk:
 	cppcheck --enable=all $(CPPCHECK_SUPPRESS) --library=contrib/cppcheck.cfg $(DEFINES) --language=c++ --template="{file}:{line}:1 {severity}:{id}:{message}" --quiet --force --std=c++23 *.c

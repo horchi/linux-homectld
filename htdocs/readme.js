@@ -19,6 +19,55 @@ function readmeUrl(path)
    return 'repo/' + path;
 }
 
+// language of the help: config item 'helpLanguage', 'Automatisch' -> the one of the system (LANG of the daemon)
+
+function helpLanguage()
+{
+   if (config.helpLanguage == 'Deutsch')
+      return 'de';
+   if (config.helpLanguage == 'English')
+      return 'en';
+
+   return config.systemLanguage || 'en';
+}
+
+// the english page of a translation: doc/de/README.md -> README.md, doc/de/<name>.md -> doc/<name>.md
+
+function originalHelpFile(file)
+{
+   return file == 'doc/de/README.md' ? 'README.md' : file.replace(/^doc\/de\//, 'doc/');
+}
+
+// fetch a file of the help in the selected language: the translation of README.md and doc/<name>.md is
+//   doc/de/<name>.md, without translation the english file is taken. 'exact': just this file (the link to the
+//   other language at the top of a page). Returns the path of the file found and its text
+
+async function fetchHelp(file, exact = false)
+{
+   let files = [file];
+
+   if (!exact && helpLanguage() == 'de') {
+      if (file == 'README.md')
+         files.unshift('doc/de/README.md');
+      else if (/^doc\/[^\/]+\.md$/.test(file))
+         files.unshift(file.replace('doc/', 'doc/de/'));
+   }
+
+   let status = 0;
+
+   for (const f of files) {
+      // the daemon sends cache-control max-age=3600, always fetch the current file
+      const response = await fetch(readmeUrl(f), { cache: 'no-store' });
+
+      if (response.ok)
+         return { 'file': f, 'text': await response.text() };
+
+      status = response.status;
+   }
+
+   throw new Error(`Server lieferte HTTP-Status ${status} für '${file}'`);
+}
+
 function initReadme(target = null)
 {
    $('#container').removeClass('hidden');
@@ -52,7 +101,7 @@ function initReadme(target = null)
 
 // Holt die Markdown Datei und rendert sie im HTML-Container
 
-async function loadAndRenderReadme(file = 'README.md', anchor = null)
+async function loadAndRenderReadme(file = 'README.md', anchor = null, exact = false)
 {
     const container = document.getElementById('readme');
 
@@ -60,14 +109,9 @@ async function loadAndRenderReadme(file = 'README.md', anchor = null)
         return;
 
     try {
-        // the daemon sends cache-control max-age=3600, always fetch the current file
-        const response = await fetch(readmeUrl(file), { cache: 'no-store' });
-
-        if (!response.ok) {
-            throw new Error(`Server lieferte HTTP-Status ${response.status} für '${file}'`);
-        }
-
-        const text = await response.text();
+        const help = await fetchHelp(file, exact);
+        const text = help.text;
+        file = help.file;
 
         if (file.endsWith('.md'))
             container.innerHTML = window.marked.parse(text);
@@ -115,7 +159,7 @@ function readmeHeadingIds(container)
 
 // images and links of the markdown: files of the repository are opened in the viewer (images full size in a
 //   new tab), anchors scroll in the page; absolute links (/...) are opened at GitHub
-//   openFile(path, anchor): how a linked file of the repository is opened (the help dialog opens the viewer)
+//   openFile(path, anchor, exact): how a linked file of the repository is opened (the help dialog opens the viewer)
 
 function readmeLinks(container, file, openFile = loadAndRenderReadme)
 {
@@ -163,7 +207,8 @@ function readmeLinks(container, file, openFile = loadAndRenderReadme)
         else {
             a.addEventListener('click', function(event) {
                 event.preventDefault();
-                openFile(path, anchor);
+                // the same page in the other language (doc/webif.md <-> doc/de/webif.md)
+                openFile(path, anchor, path != file && originalHelpFile(path) == originalHelpFile(file));
             });
         }
     });
@@ -201,6 +246,13 @@ function readmeSection(container, anchor)
     return section;
 }
 
+// the help dialog can be opened by the info dialog of a widget, close it too before the page is changed
+
+function closeInfoDialog()
+{
+    $('#sensorInfoTabs').closest('.ui-dialog-content').dialog('close');
+}
+
 // the explanation of a setting in a dialog: the section of the help page 'target' ('<file>#<anchor>'),
 //   the paragraphs / list entries naming one of 'terms' (name and title of the setting) are highlighted
 
@@ -210,13 +262,11 @@ async function showHelpDialog(target, title, terms = [])
     let box = $('<div></div>').addClass('markdown-body helpDialog');
 
     try {
-        const response = await fetch(readmeUrl(file), { cache: 'no-store' });
-
-        if (!response.ok)
-            throw new Error(`Server lieferte HTTP-Status ${response.status} für '${file}'`);
+        const help = await fetchHelp(file);
+        file = help.file;
 
         let doc = document.createElement('div');
-        doc.innerHTML = window.marked.parse(await response.text());
+        doc.innerHTML = window.marked.parse(help.text);
         readmeHeadingIds(doc);
 
         let section = readmeSection(doc, anchor) || Array.from(doc.children);
@@ -224,6 +274,7 @@ async function showHelpDialog(target, title, terms = [])
 
         readmeLinks(box[0], file, function(path, anchor) {
             box.dialog('close');
+            closeInfoDialog();
             showHelp(anchor ? path + '#' + anchor : path);
         });
 
@@ -271,6 +322,7 @@ async function showHelpDialog(target, title, terms = [])
         buttons: {
             'In der Hilfe öffnen': function() {
                 $(this).dialog('close');
+                closeInfoDialog();
                 showHelp(target);
             },
             'Schließen': function() {

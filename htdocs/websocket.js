@@ -19,6 +19,8 @@ window.WebSocketClient = function(opt)
 
    var client = this;
    var queue = [];
+   var reconnectTimer = null;
+   var fastRetryUntil = 0;
 
    this.onclose = function () {
       console.log("websocket connection closed");
@@ -30,11 +32,14 @@ window.WebSocketClient = function(opt)
       this[key] = opt[key];
    this.reconnect = function (e) {
       if (client.autoReconnectInterval) {
-         console.log(`WebSocketClient: retry in ${client.autoReconnectInterval}ms`, e);
-         setTimeout(function () {
+         let interval = Date.now() < fastRetryUntil ? 0 : client.autoReconnectInterval;
+         fastRetryUntil = 0;          // only once, then with the normal interval
+         console.log(`WebSocketClient: retry in ${interval}ms`, e);
+         clearTimeout(reconnectTimer);
+         reconnectTimer = setTimeout(function () {
             console.log("WebSocketClient: reconnecting...");
             client.open();
-         }, client.autoReconnectInterval);
+         }, interval);
       }
    }
    this.send = function (JSONobj) {
@@ -44,6 +49,8 @@ window.WebSocketClient = function(opt)
          client.ws.send(JSON.stringify(JSONobj));
    }
    this.open = function () {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
       client.ws = new WebSocket(client.url, client.protocol);
       // showInfoDialog({'message' : 'XXDEB try opening socket'});
       // showInfoDialog({'message' : client.url});
@@ -84,12 +91,24 @@ window.WebSocketClient = function(opt)
       };
    }
    this.close = function () {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
       client.ws.onerror = client.ws.onclose = client.ws.onmessage = null;
       client.ws.close();
    }
    this.reopen = function () {
       client.close();
+      queue = queue || [];            // collect until the new socket is open
+      client.onclose && client.onclose();
       client.open();
+   }
+   // the page is visible again: don't wait for the reconnect interval. An open socket isn't touched,
+   //   but if its (delayed) close event arrives in the next seconds the reconnect follows at once
+   this.wakeUp = function () {
+      if (client.ws.readyState == WebSocket.CLOSING || client.ws.readyState == WebSocket.CLOSED)
+         client.reopen();
+      else
+         fastRetryUntil = Date.now() + 3000;
    }
    this.open();
    return this;

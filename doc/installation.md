@@ -1,4 +1,4 @@
-[← Back to the overview](../README.md)
+[← Back to the overview](../README.md) | [Deutsch](de/installation.md)
 
 # Installation
 
@@ -296,7 +296,7 @@ scripts-dump.sql.gz
 To import the backup:
 ```
 gunzip NAME-dump.sql.gz
-mysql -u homectl -phomectl -homectl <  NAME-dump.sql.gz
+mysql -u homectl -phomectl -Dhomectl <  NAME-dump.sql.gz
 ```
 replace NAME with the name of the dump
 

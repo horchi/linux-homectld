@@ -1,4 +1,4 @@
-[← Back to the overview](../README.md)
+[← Back to the overview](../README.md) | [Deutsch](de/garmin.md)
 
 <a id="garmin-activities"></a>
 # Garmin Activities

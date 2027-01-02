@@ -1,4 +1,4 @@
-[← Back to the overview](../README.md)
+[← Back to the overview](../README.md) | [Deutsch](de/freeathome.md)
 
 <a id="freeathome"></a>
 # free@home (Busch-Jaeger / ABB)
@@ -33,7 +33,7 @@ HASP panel (see [Light and Blind Control](lights.md)).
    https - with `http://` in front without TLS), *Benutzer* and *Passwort* of the Local API, then restart homectld
    (`systemctl restart homectld`). The certificate of the SysAP (self signed) isn't checked.
 
-The log shows the connection: `FREEATHOME: Websocket at 'wss://192.168.200.50:443/fhapi/v1/api/ws'`, after the
+The log shows the connection: `FREEATHOME: Websocket at 'wss://192.168.1.50:443/fhapi/v1/api/ws'`, after the
 connect `FREEATHOME: SysAP '...' (<uuid>), 42 channels`. The configuration is read at each connect of the websocket
 and when the SysAP reports added / removed devices; the address of a channel (device serial / channel) is kept in
 the table `fahchannels`.
@@ -62,3 +62,5 @@ free@home counts the position the other way round (0 = open), homectld converts 
 
 After a (re)connect the SysAP sends all datapoints once more (about 60 s), they update the sensors but are no
 events for the light rules.
+
+[← Back to the overview](../README.md)

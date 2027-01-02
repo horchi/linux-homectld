@@ -1997,6 +1997,7 @@ int HomeCtl::meanwhile()
    }
 
    dispatchClientRequest();
+   dispatchApiRequests();
    dispatchDeconz();
    dispatchFreeAtHome();
    zigbeeService();

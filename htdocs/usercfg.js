@@ -177,7 +177,76 @@ function initUser()
                                       .addClass('rounded-border buttonOptions usrAction usrSave')
                                       .append($('<span></span>').addClass('mdi mdi-content-save-outline'))
                                       .append($('<span></span>').text('Speichern'))
-                                      .click(function() { chpwd(); })))));
+                                      .click(function() { chpwd(); })))
+                      .append($('<div></div>').addClass('usrSection usrShortcuts').text('Liste für Kurzbefehle')
+                              .append(helpButton('doc/webif.md#one-shortcut-for-all', 'Liste für Kurzbefehle')))
+                      .append($('<div></div>').addClass('usrShortcuts').attr('id', 'usrShortcutList'))
+                      .append($('<div></div>').addClass('usrActions usrShortcuts')
+                              .append(usrButton('mdi-content-copy', 'URL kopieren', function() { copyText(window.location.origin + '/api/shortcuts', 'URL'); }))
+                              .append(usrButton('mdi-content-copy', 'Token kopieren', function() { copyApiToken(); })))));
+
+   // the list needs the right 'Control'
+
+   let allowed = user != '' && (localStorage.getItem(storagePrefix + 'Rights') & 0x02);
+   $('.usrShortcuts').toggleClass('hidden', !allowed);
+   $(document).off('shortcutlist.user').on('shortcutlist.user', showShortcutList);
+
+   if (allowed)
+      loadShortcutList();
+}
+
+function usrButton(icon, text, click)
+{
+   return $('<button></button>')
+      .attr('type', 'button')
+      .attr('title', text)
+      .addClass('rounded-border buttonOptions usrAction')
+      .append($('<span></span>').addClass('mdi ' + icon))
+      .append($('<span></span>').text(text))
+      .click(click);
+}
+
+// the list of the user for the smartphone (see webapi.c), entries are added by the info dialog of the widgets
+
+function showShortcutList()
+{
+   let list = $('#usrShortcutList').empty();
+
+   if (!list.length || shortcutList == null)
+      return;
+
+   if (!shortcutList.length)
+      list.text("Noch leer - Einträge über den Info-Dialog der Widgets (Titel anklicken), Tab 'Kurzbefehl', hinzufügen");
+
+   let actions = { 'toggle': 'Umschalten', 'on': 'Ein', 'off': 'Aus' };
+
+   let move = function(from, to) {
+      if (to < 0 || to >= shortcutList.length)
+         return;
+      shortcutList.splice(to, 0, shortcutList.splice(from, 1)[0]);
+      storeShortcutList();
+   };
+
+   let icon = (name, title, click) => $('<button></button>').attr('type', 'button').attr('title', title)
+       .addClass('rounded-border buttonOptions usrShortcutButton mdi ' + name).click(click);
+
+   shortcutList.forEach(function(entry, i) {
+      list.append($('<div></div>').addClass('usrShortcut')
+                  .append($('<input></input>').attr('type', 'text').attr('maxlength', 50)
+                          .attr('title', entry.sensor + ' - ' + (actions[entry.action] || entry.action))
+                          .addClass('rounded-border input').val(entry.title)
+                          .change(function() {
+                             if ($(this).val().trim() != '')
+                                entry.title = $(this).val().trim();
+                             storeShortcutList();
+                          }))
+                  .append(icon('mdi-arrow-up', 'nach oben', () => move(i, i-1)).prop('disabled', i == 0))
+                  .append(icon('mdi-arrow-down', 'nach unten', () => move(i, i+1)).prop('disabled', i == shortcutList.length-1))
+                  .append(icon('mdi-delete-outline', 'entfernen', function() {
+                     shortcutList.splice(i, 1);
+                     storeShortcutList();
+                  })));
+   });
 }
 
 window.userConfig = function(user, action)

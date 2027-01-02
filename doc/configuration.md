@@ -1,4 +1,4 @@
-[← Back to the overview](../README.md)
+[← Back to the overview](../README.md) | [Deutsch](de/configuration.md)
 
 <a id="configuration"></a>
 # Configuration
@@ -62,6 +62,8 @@ Tour recording (`gpsTour...`), u-blox receiver (`gpsUblox...`) and dish alignmen
   read from `/etc/homectld/cert.pem`, its key from `/etc/homectld/cert.key`; needs a restart of homectld.
 - **Farbschema** (`style`, default `dark`): the color scheme, one of the files `htdocs/stylesheet-<name>.css`
   (`dark`, `light`, `blue`, `yellow`).
+- **Sprache der Hilfe** (`helpLanguage`, default `Automatisch`): language of this help in the WEB interface, `Deutsch`,
+  `English` or `Automatisch` (by the language of the system, `LANG`). Pages without translation are shown in English.
 - **Background image** (`background`): image behind the pages of the WEB interface, from `htdocs/img/backgrounds/`;
   empty = none.
 - **Schematische Darstellung** (`schema`, default `default.svg`): the picture of the page *Schema* of the main menu
@@ -77,7 +79,7 @@ Tour recording (`gpsTour...`), u-blox receiver (`gpsUblox...`) and dish alignmen
 ## MQTT
 
 - **MQTT Broker Url** (`mqttUrl`, default `tcp://localhost:1883`): the MQTT broker (mosquitto) all services
-  communicate over, e.g. `tcp://192.168.200.101:1883`. Without it most interfaces (one wire, converters, HomeMatic,
+  communicate over, e.g. `tcp://192.168.1.101:1883`. Without it most interfaces (one wire, converters, HomeMatic,
   S 3200, GPS, ...) don't work.
 - **User** / **Password** (`mqttUser` / `mqttPassword`): login at the broker, empty = anonymous.
 - **Zusätzliche sensor Topics** (`mqttSensorTopics`): see [Own Sensors](own-sensors.md#topics) and [MQTT Converter](mqtt-converter.md#how-it-works).
@@ -266,7 +268,7 @@ read only mode).
 
 - **VDRs (Video Disk Recorder)** (`vdr`): one entry per VDR as `Name;Host:Port;MAC`, enables the page *VDR* (remote
   control) in the main menu. `Host:Port` is the osd2web plugin of the VDR (host name or IP), e.g.
-  `Wohnzimmer;vdr:4444;00:1e:06:43:48:8e`. The MAC is used to switch the VDR on by Wake-on-LAN; it may be missing,
+  `Wohnzimmer;vdr:4444;12:34:56:78:9a:bc`. The MAC is used to switch the VDR on by Wake-on-LAN; it may be missing,
   then it is determined on storing while the VDR is running. With `;OFF` at the end the remote control may also switch
   the VDR off, otherwise only on. The page shows the remote control of osd2web (`fb.html`), the browser reaches
   osd2web (pages, websocket and images) via homectld (the WEBIF may be HTTPS, osd2web is plain HTTP), only `homectld`

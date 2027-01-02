@@ -1,4 +1,4 @@
-[← Back to the overview](../README.md)
+[← Back to the overview](../README.md) | [Deutsch](de/gps.md)
 
 <a id="gps-tours"></a>
 # GPS Tours (recording of tours and trips)
@@ -68,8 +68,8 @@ calculates azimuth (true north), elevation and LNB skew to the satellite of *TV-
 (Setup -> Configuration -> GPS, default 19.2 = Astra 19.2 E, west negative) and draws the bearing on the map
 (dashed blue arrow of 75 m with the azimuth), so that a landmark in that direction can be picked. The vehicle axis is the course of the
 last movement (sensor `GPS:0x0b` *Heading* of `gpsmqtt.py`, kept while standing, has to be active), drawn
-in blue with the outline of the motorhome (7 x 2.3 m, the GPS position as its center; orange and pointing
-north, gray, as long as the heading is unknown); the box shows the
+in blue with the outline of the motorhome (7 x 2.3 m, the GPS position as its center; gray and pointing
+north as long as the heading is unknown); the box shows the
 angle to the satellite relative to it ('44° links') with the vehicle from above,
 the switch *rückwärts eingeparkt* adds 180° when the vehicle was reversed into the pitch. For a crank mast
 (*TV-Satellit: Kurbel*, degrees per turn, default 12 for the Kathrein HDM 140, flat antenna horizontal at 0)
@@ -109,7 +109,6 @@ view is not offered.
   changes the view.
 - *Zentrieren* (button on the map) brings the whole route into view
 
-<a id="gps-fuel"></a>
 ## Local time
 
 With *Daemon -> Zeitzone aus GPS* (see [time zone](lights.md#time-zone)) each tour and each event stores the time zone of
@@ -117,6 +116,7 @@ the place additionally (tour start / end, ferry departure / arrival). The WEBIF 
 *(Ortszeit)* if it differs from the time of the browser. The stored times themselves, the track points and the trips are not
 changed. Without a stored time zone (tours recorded before, option off) the time zone of the browser is used.
 
+<a id="gps-fuel"></a>
 ## Fuel stops and consumption
 
 - *Map -> Tankstopps* (gas station icon) lists all fuel stops: the ones entered during tours (with a

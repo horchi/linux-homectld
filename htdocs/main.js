@@ -19,6 +19,7 @@ var onSmalDevice = false;
 var isActive = null;
 var socket = null;
 var lastPingAt = 0;
+var lastVisibleAt = 0;
 var config = {};
 var environment = {};
 var commands = {};
@@ -128,6 +129,7 @@ $('document').ready(function() {
    };
 
    connectWebSocket(connectUrl, protocol);
+   document.addEventListener('visibilitychange', onVisibilityChange);
    colorStyle = getComputedStyle(document.body);
    $('#socketState').click(function() { daemonStateDlg(); });
 });
@@ -177,7 +179,13 @@ function connectWebSocket(useUrl, protocol)
          mainNavSetConn('online');
          if (isActive === null)     // wurde beim Schliessen auf null gesetzt
             onSocketConnect(protocol);
-         checkWebifUpdate('connect');
+
+         // just back in the foreground: not in this moment, see the note at checkWebifUpdate()
+
+         if (Date.now() - lastVisibleAt < 5000)
+            setTimeout(function() { checkWebifUpdate('connect'); }, 2000);
+         else
+            checkWebifUpdate('connect');
       }, onclose: function () {
          isActive = null;           // auf null setzen, damit ein neues login aufgerufen wird
          mainNavSetConn('connecting');
@@ -188,6 +196,41 @@ function connectWebSocket(useUrl, protocol)
 
    if (!socket)
       return !($el.innerHTML = "Your Browser will not support Websockets!");
+}
+
+//***************************************************************************
+// Back in the foreground
+//   iOS freezes a home screen app in the background and drops its connection, sometimes
+//   without a close event. The daemon sends a ping every 2 seconds, browsers which keep
+//   the connection in the background (PC, Android) receive them there too, so for them
+//   the last ping is recent and nothing happens here.
+//***************************************************************************
+
+function onVisibilityChange()
+{
+   if (document.visibilityState != 'visible' || !socket || !socket.ws)
+      return;
+
+   lastVisibleAt = Date.now();
+
+   let silent = lastVisibleAt - lastPingAt > 10000;
+
+   socket.wakeUp();
+
+   let ws = socket.ws;
+
+   if (!silent || ws.readyState != WebSocket.OPEN)
+      return;
+
+   // open, but nothing received for a while: dead if the next ping is missing too
+
+   setTimeout(function() {
+      if (socket.ws === ws && ws.readyState == WebSocket.OPEN && lastPingAt < lastVisibleAt &&
+          document.visibilityState == 'visible') {
+         console.log("No ping since the page is visible again, reconnecting");
+         socket.reopen();
+      }
+   }, 2500);
 }
 
 //***************************************************************************
@@ -931,6 +974,10 @@ function dispatchMessage(message)
       wifis = jMessage.object;
       showWifiList();
       hideProgressDialog();
+   }
+   else if (event == "shortcuts") {
+      shortcutList = jMessage.object.entries;
+      $(document).trigger('shortcutlist');
    }
    else if (event == "token") {
       let wasLoginRequest = loginRequested;
@@ -2614,6 +2661,52 @@ function toggleIo(address, type, scale = -1)
                     'address': address,
                     'type': type }
                });
+}
+
+// copy a text to the clipboard, 'parent' - the open dialog (the focus can't leave a modal dialog)
+
+function copyText(text, what, parent)
+{
+   let show = ok => showInfoDialog({ 'status': ok ? 0 : -1, 'message': what + (ok ? ' kopiert' : ' konnte nicht kopiert werden') });
+
+   let fallback = function() {            // without https the browser has no clipboard API
+      let area = $('<textarea></textarea>').val(text).attr('readonly', true)
+          .css({ 'position': 'fixed', 'top': 0, 'opacity': 0, 'font-size': '16px' }).appendTo(parent || 'body');
+      area[0].focus();
+      area[0].setSelectionRange(0, text.length);
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      area.remove();
+      show(ok);
+   };
+
+   if (navigator.clipboard && window.isSecureContext)
+      navigator.clipboard.writeText(text).then(() => show(true), fallback);
+   else
+      fallback();
+}
+
+// the list of the user for the smartphone (webapi.c): [ { 'title', 'sensor', 'action' }, ... ], null if not loaded
+//   a change is stored at once, the daemon answers with the actual list -> document event 'shortcutlist'
+
+var shortcutList = null;
+
+function loadShortcutList()
+{
+   shortcutList = null;
+   socket.send({ "event" : "shortcuts", "object" : { "action" : "load" } });
+}
+
+function storeShortcutList()
+{
+   socket.send({ "event" : "shortcuts", "object" : { "action" : "store", "entries" : shortcutList } });
+}
+
+// value of the HTTP header 'Authorization' for the HTTP interface of the daemon (webapi.c)
+
+function copyApiToken(parent)
+{
+   copyText('Bearer ' + encodeURIComponent(localStorage.getItem(storagePrefix + 'Token') || ''), 'Token', parent);
 }
 
 function doLogin()

@@ -1,4 +1,4 @@
-[← Back to the overview](../README.md)
+[← Back to the overview](../README.md) | [Deutsch](de/scenes.md)
 
 # Scenes
 
@@ -40,7 +40,7 @@ dim the lights. Scenes are sensors of the type **SCN** and are shown on the dash
 | **Beenden** (`stop`) | - | ends the scene (useful with a condition: *nur wenn ...*) |
 | **Springe zu** (`goto`) | step number | goes on with that step, only forward (a later step); with *nur wenn ...* a branch. The number is not adjusted when steps are moved |
 | **Szene** (`scene`) | scene, *starten* / *abbrechen* | starts or aborts another scene |
-| **Befehl** (`shell`) | command line | runs a program from the whitelist in the background (e.g. `/usr/sbin/etherwake -i eno1 00:1e:06:43:48:8e`), the scene goes on at once; the output is logged in the journal (timeout 15 s) - see *Commands* below |
+| **Befehl** (`shell`) | command line | runs a program from the whitelist in the background (e.g. `/usr/sbin/etherwake -i eno1 12:34:56:78:9a:bc`), the scene goes on at once; the output is logged in the journal (timeout 15 s) - see *Commands* below |
 
 **Value of `set`:**
 
@@ -144,3 +144,5 @@ Only programs which the administrator allowed can be run. The list is a file tha
   version has the right 0 in the table `valuefacts`: `update valuefacts set rights = 2 where type = 'SCN';`
   and restart homectld.
 - Messages of the scenes are in the journal: `journalctl -u homectld | grep Scene`.
+
+[← Back to the overview](../README.md)

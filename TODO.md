@@ -57,6 +57,47 @@
 - [ ] `after(name, sec, fn)`: nachtriggerbarer Timer, `cancel(name)`
 - [ ] Logging / Fehleranzeige pro Regel
 
+# Help and WEBIF in German and English
+
+## Help (README.md, doc/)
+
+- done: config item 'Sprache der Hilfe' (`helpLanguage`, Automatisch = LANG), translations in doc/de/<same name>, the
+  english page is shown if the translation is missing, `make doc-check` lists the missing / outdated ones
+- a heading of a translation needs the english anchor in front of it (`<a id="..."></a>`) if its slug differs, the
+  '?' buttons and the links use the english anchors
+- translated: README.md and all pages of doc/; not translated: the READMEs of the components (thetford/, tpms/, ...)
+
+## WEBIF (plan)
+
+The texts are mostly german and part of the code, some are english (menu, page titles, 'Setup -> IO Setup').
+Extent (01/2027, rough): 33000 lines JS with about 500 - 900 texts, 100 config items, 140 answers of the daemon.
+
+1. Base
+   - config item 'Sprache' (Automatisch = LANG / Deutsch / English) for WEBIF and help, replaces `helpLanguage`;
+     optional per user / browser (localStorage), a guest may need an other language than the installation
+   - htdocs/i18n.js: `tr('german text', { name: value })`, the german text is the key -> no change for german, a
+     missing translation shows the german text, the code stays readable; dictionary htdocs/i18n/en.json, loaded
+     before the first page is built
+   - placeholders '{name}' instead of texts put together with '+', plural by two keys
+   - `make i18n-check`: all tr() keys of the JS files without translation and unused entries of en.json
+2. Format: `dateLocale`, moment.locale() and the fixed 'de-DE' by the language (date, time, decimal separator); inputs
+   ('DD.MM', 'HH:MM') keep their format
+3. Pages, one after the other, each usable on its own: menu and footer, dashboard with the info dialog, chart, list,
+   user; then the setup pages (IO setup, widget setup, config, alerts, groups, commands, syslog), at last the special
+   ones (GPS, activities, S 3200, HASP, Zigbee, dnsmasq, HomeMatic, VDR, music, schema)
+4. Texts of the daemon
+   - config items (title, description, category), commands, options of the choices: translated in the WEBIF by en.json
+     (key = german text), the daemon stays unchanged; the values stored in the config ('Automatisch', 'Aus') stay german
+   - answers (replyResult()) with values: send the text and its parameters separately, translated by the WEBIF
+   - HTTP interface (webapi.c), mails, log: the language of the installation, own step, log stays english
+5. Not translated: texts of the user (titles of sensors, groups, dashboards, rules, scenes), texts of the devices
+   (S 3200 menu and errors), the values the logic compares (states like 'Heizen' of `p4FillDelayStates`)
+   - titles of sensors created by the daemon (`valuefacts.title`) are stored in the database: only for new sensors
+6. Check each page in english for the layout (longer / shorter texts, buttons of the small displays)
+
+Open decisions: openHASP panel (own texts in the pages, separate project), language per user or only per installation.
+Start with step 1, 2 and the menu + dashboard as pilot, then decide about the rest.
+
 # Motorhome tire pressure (TPMS) - test in March 2027
 
 - open: the 6th cap ID; mount the ESP32 in the double floor above the rear axle, powered by D+ / ignition;
